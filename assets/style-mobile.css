@@ -1,0 +1,261 @@
+/* ===== 手机端适配（≤480px）=====
+ *
+ * 设计原则（2026-12-11）：
+ *   1. 只做减法与重排，不新增任何 UI 元素；
+ *   2. 全部规则包在本断点内，桌面端与 481–680px 大屏手机完全不受影响；
+ *   3. 不改 DOM 结构，只改布局与显隐 —— layout-p8.js 用 MutationObserver
+ *      监控 #pillars，任何结构改动都会触发它重跑，必须避免。
+ *
+ * 与既有断点的关系：
+ *   assets/style-early.css 结尾已有 @media(max-width:680px) 与 (max-width:360px)，
+ *   本文件只处理 ≤480px 的形态问题（四柱挤压、标签横滑、字号过小），
+ *   不重复它们已经处理好的栅格与间距。
+ */
+
+@media (max-width: 480px) {
+
+  /* ---------- 1. 顶栏：去掉挤压源，不新增信任条 ---------- */
+  /* 手机上“浏览器本地计算”会被压成一个悬空圆点，看着像坏掉的按钮。
+     按“没有就没有”处理，整体隐藏，不留半截。 */
+  .privacy { display: none; }
+
+  /* 顶栏必须保持单行：.topbar 有固定 height，内容一旦换行，第二行就会
+     溢出并压到 hero 的太极图标上（实测 390px 时发生）。因此策略是缩小入口，
+     而不是放开高度。 */
+  .topbar { height: 58px; flex-wrap: nowrap; padding: 0 8px; gap: 6px; }
+  .topbar-tools { gap: 6px; flex: 0 1 auto; min-width: 0; }
+
+  /* 主题按钮的文本是「☀️ 亮色」，纯文本无法只隐藏文字部分。
+     用 font-size:0 收起整段文本，再由伪元素渲染单个图标，可省出约 40px。 */
+  .theme-toggle {
+    width: 40px; min-width: 40px; height: 40px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0; overflow: hidden;
+  }
+  .theme-toggle::before { font-size: 16px; line-height: 1; }
+  html.dark .theme-toggle::before { content: "☀"; }
+  html:not(.dark) .theme-toggle::before { content: "☾"; }
+
+  /* 品牌区不允许被压缩：拉扁后「乾元排盘」会折成两行、副标题折成两行。
+     手机端直接隐去副标题「古法四柱排盘」，只用主名。 */
+  .brand { flex: 0 0 auto; min-width: 0; }
+  .brand > span { white-space: nowrap; }
+  .brand small { display: none; }
+
+  /* 两个入口原本是金色实心按钮，每个约 140px，四个控件加起来超过 470px，
+     必然换行。手机端改成细金边的小号文字入口，视觉也更轻。 */
+  .topbar-tools .knowledge-link {
+    padding: 6px 8px; font-size: 12px; font-weight: 500;
+    white-space: nowrap; background: transparent;
+    border: 1px solid rgba(213, 183, 126, 0.32); box-shadow: none;
+  }
+  .topbar-tools .knowledge-link span[aria-hidden="true"] { display: none; }
+
+  /* ---------- 2. 四柱：4 列 → 2×2 ---------- */
+  /* 原来每列只有约 85px，干支与五行徽章互相压字，并被 .pillar{overflow:hidden} 裁掉。 */
+  .pillars { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+  .pillar { padding: 10px 8px 12px; border-radius: 10px; }
+  .pillar-label { font-size: 12px; letter-spacing: .03em; }
+  .pillar-god { font-size: 11px; min-height: 18px; margin: 3px 0 6px; }
+  .pillar-character { min-height: 66px; margin-bottom: 8px; }
+  .pillar-character strong { font-size: 34px; }
+
+  /* 五行徽章隐藏：干支本身已按五行着色，徽章在窄列里只会压字。
+     .pillar-attr 的 aria-label 同时消失，但干支颜色与下方藏干仍可读。 */
+  .pillar-attrs { display: none; }
+
+  /* 神煞移到「神煞」标签页查看，柱卡里不再堆十几枚小标签 */
+  .pillar-shensha { display: none; }
+
+  .pillar-hidden { font-size: 11px; }
+  .pillar-hidden b { font-size: 12px; }
+
+  /* 装饰性标语在窄屏只会挤占竖向空间，直接移除 */
+  .chart-frame-bottom { display: none; }
+
+  /* ---------- 3. 标签栏：6 个横滑 → 3×2 网格 ---------- */
+  /* 基础规则是 flex + overflow:auto，第六个标签被切在屏幕外；
+     改等宽网格后一次看全，且单个格子做到 44px 触控高度。 */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+    padding: 6px 0 0;
+  }
+  .tab {
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 12px;
+    gap: 4px;
+    border-radius: 9px;
+  }
+  .tab::before { font-size: 12px; }
+
+  /* ---------- 4. 岁运细盘：横向轨道改 2 列 ---------- */
+  /* .sy-track 原为 flex + overflow-x:auto，卡片尾部被切在屏外且无任何提示。
+     改 2 列网格后全部纵向展开，符合手机上下滑动的习惯。 */
+  .sy-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+    padding: 2px 0 6px;
+  }
+  .sy-chip { flex: none; min-width: 0; width: 100%; }
+
+  /* 流月不需要折叠（它本身就是供点选的列表，折起来反而多一步），
+     但 12 个节气月排成 2 列要占 6 行。流月卡内容短（干支 + 节气名），
+     3 列放得下，直接省掉 2 行高度。
+     选择器用的是 layout-p13.js 写入的 aria-label，改文案时记得同步。 */
+  .sy-track[aria-label="选择流月"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sy-track[aria-label="选择流月"] .sy-chip {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .sy-track[aria-label="选择流月"] .sy-chip-gz { font-size: 16px; }
+
+  /* 折叠时若「当前」那一项落在折叠区间里，它会被单独保留下来，
+     前面用这个占位表示中间省略了若干项。 */
+  .sy-fold-gap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    color: rgba(213, 183, 126, 0.45);
+    font-size: 20px;
+    letter-spacing: 0.2em;
+    user-select: none;
+  }
+
+  /* 折叠按钮：由 assets/mobile-fold.js 注入。
+     两种用途共用一套外观：.sy-fold-btn（岁运轨道）与 .rel-fold-btn（关系分组）。
+     卡片本身用 inline display 控制显隐，这里只管按钮外观。 */
+  .sy-fold-btn,
+  .rel-fold-btn {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    margin: 8px 0 2px;
+    padding: 0 12px;
+    border: 1px dashed rgba(213, 183, 126, 0.45);
+    border-radius: 10px;
+    background: rgba(213, 183, 126, 0.06);
+    color: #d5b77e;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rel-fold-btn { margin: 10px 0 4px; }
+  .sy-fold-btn:active,
+  .rel-fold-btn:active { background: rgba(213, 183, 126, 0.16); }
+  .sy-fold-btn:focus-visible,
+  .rel-fold-btn:focus-visible { outline: 2px solid rgba(213, 183, 126, 0.7); outline-offset: 2px; }
+
+  /* ---------- 6. 岁运表格转卡片（assets/mobile-cards.js） ---------- */
+  /* 原表 691px 宽，手机只能看到两列半。改成 2 列卡片：一卡一根柱，
+     竖排六个字段，牺牲并排对比换掉横滑。 */
+  .sy-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 4px 0 10px;
+  }
+  .sy-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 9px 7px;
+    border: 1px solid rgba(213, 183, 126, 0.2);
+    border-radius: 10px;
+    background: rgba(10, 22, 40, 0.5);
+  }
+  .sy-card.is-current {
+    border-color: rgba(213, 183, 126, 0.72);
+    box-shadow: inset 0 0 0 1px rgba(213, 183, 126, 0.22);
+  }
+  .sy-card.is-empty { opacity: 0.55; }
+
+  .sy-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin-bottom: 4px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(213, 183, 126, 0.16);
+    color: #d5b77e;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .sy-card-head .sy-col-flag {
+    padding: 0 5px;
+    border: 1px solid rgba(213, 183, 126, 0.55);
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .sy-card-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 1px 0;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .sy-card-k { flex: 0 0 auto; color: rgba(232, 227, 216, 0.42); }
+  .sy-card-v {
+    min-width: 0;
+    color: #e8e3d8;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .sy-card .sy-gz { font-size: 17px; line-height: 1.15; }
+  .sy-card .sy-hidden { font-size: 12px; margin-left: 1px; }
+  .sy-card .sy-god,
+  .sy-card .sy-nayin,
+  .sy-card .sy-meta { font-size: 11px; }
+  .sy-card .sy-god { color: #d5b77e; }
+
+  /* 细盘主表结构保持不变（桌面端还要并排对比），
+     只在右边缘加渐隐，暗示“这里可以横向滑动”。纯视觉，不影响点击与焦点。 */
+  .sy-table-scroll {
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), rgba(0, 0, 0, .12) 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), rgba(0, 0, 0, .12) 100%);
+  }
+
+  /* ---------- 5. 触控尺寸 ---------- */
+  .tab,
+  .sy-chip,
+  .topbar-tools .knowledge-link { min-height: 44px; }
+
+  .gender-seg { height: 44px; }
+  .gender-opt span { height: 44px; font-size: 14px; }
+
+  .form-submit { min-height: 46px; }
+
+  /* ---------- 6. 字号下限：消灭 8/9px ---------- */
+  .kicker { font-size: 11px; }
+  .step { font-size: 11px; }
+  .chart-frame-top { font-size: 10px; }
+  .module-heading > span:last-child { font-size: 11px; }
+  .day-master { font-size: 11px; padding: 6px 10px; }
+  .tab-guide { font-size: 12px; }
+
+  /* ---------- 7. 长页面节奏 ---------- */
+  /* 结果区顶部留一点呼吸，避免 sticky 顶栏压住标题 */
+  #results { scroll-margin-top: 68px; }
+
+  /* ---------- 8. 万年历月历：窄屏压缩格高与字号 ---------- */
+  .cal-cell { min-height: 50px; padding: 5px 2px; gap: 1px; }
+  .cal-num { font-size: 12px; }
+  .cal-sub { font-size: 10px; }
+}

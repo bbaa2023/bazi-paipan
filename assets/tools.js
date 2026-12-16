@@ -11,6 +11,87 @@
     if (!m) return null;
     return { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]) };
   };
+
+  // ===== 万年历（P1 基础项：农历/干支/生肖/节气/节日/冲煞；不排日宜忌、不断吉凶） =====
+  const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
+  const pad2 = (n) => String(n).padStart(2, '0');
+  // 常见公历节日（库内 getFestivals 以农历节日为主，此处补主要公历节日，民俗参考）
+  const SOLAR_FESTIVALS = {
+    '1-1': '元旦', '3-8': '妇女节', '5-1': '劳动节', '5-4': '青年节',
+    '6-1': '儿童节', '7-1': '建党节', '8-1': '建军节', '10-1': '国庆节', '12-25': '圣诞节'
+  };
+
+  function calendarDayInfo(y, mo, d) {
+    const sol = window.Solar.fromYmdHms(y, mo, d, 12, 0, 0);
+    const lu = sol.getLunar();
+    const fests = [];
+    const sf = SOLAR_FESTIVALS[mo + '-' + d];
+    if (sf) fests.push(sf);
+    (lu.getFestivals() || []).forEach(x => { if (fests.indexOf(x) < 0) fests.push(x); });
+    return {
+      y, mo, d,
+      lunar: lu.getDayInChinese(),
+      lunarMonth: lu.getMonthInChinese(),
+      dayGZ: lu.getDayInGanZhi(),
+      monthGZ: lu.getMonthInGanZhi(),
+      yearGZ: lu.getYearInGanZhi(),
+      sx: lu.getYearShengXiao(),
+      jieqi: lu.getJieQi() || '',
+      fests: fests,
+      chong: lu.getChongDesc() || ''
+    };
+  }
+
+  function renderDayDetail(key) {
+    const out = $('#cal-detail');
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) { out.innerHTML = ''; return; }
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    let info;
+    try { info = calendarDayInfo(y, mo, d); } catch (err) { info = null; }
+    if (!info) { out.innerHTML = errBox('cal-detail', '该日历法数据获取失败。'); return; }
+    const dow = WEEK_CN[new Date(y, mo - 1, d).getDay()];
+    const festival = info.fests.length ? info.fests.map(safe).join('、') : '—';
+    out.innerHTML =
+      '<div class="tools-result">' +
+      '<div class="tools-summary"><h3>公历 ' + safe(y) + '年' + safe(mo) + '月' + safe(d) + '日 星期' + safe(dow) + '</h3>' +
+      '<p>农历：' + safe(info.yearGZ) + '年（' + safe(info.sx) + '） · ' + safe(info.lunarMonth) + '月' + safe(info.lunar) + '</p>' +
+      '<p>干支：年 ' + safe(info.yearGZ) + ' · 月 ' + safe(info.monthGZ) + ' · 日 ' + safe(info.dayGZ) + '</p></div>' +
+      '<div class="tools-summary"><h3>当日信息</h3>' +
+      '<p>节气：' + safe(info.jieqi || '—') + '　节日：' + festival + '</p>' +
+      '<p>冲煞：' + safe(info.chong || '—') + '</p>' +
+      '</div>' +
+      '<p class="muted">本表为传统历法资料对照，属民俗参考；本站不排日宜忌、不据此断言当日吉凶。</p>' +
+      '</div>';
+  }
+
+  function renderCalendar(y, mo) {
+    const grid = $('#cal-grid');
+    const today = new Date();
+    const days = new Date(y, mo, 0).getDate();
+    const firstDow = (new Date(y, mo - 1, 1).getDay() + 6) % 7; // 周一为首列
+    let cells = '';
+    for (let i = 0; i < firstDow; i++) cells += '<div class="cal-cell cal-empty"></div>';
+    let selectedKey = null;
+    for (let d = 1; d <= days; d++) {
+      let info;
+      try { info = calendarDayInfo(y, mo, d); } catch (err) { info = null; }
+      const isToday = y === today.getFullYear() && mo === today.getMonth() + 1 && d === today.getDate();
+      const sub = info ? (info.fests[0] || info.jieqi || info.lunar) : '';
+      cells += '<button type="button" class="cal-cell' + (isToday ? ' cal-today' : '') + '" data-cal-day="' + y + '-' + pad2(mo) + '-' + pad2(d) + '">' +
+        '<span class="cal-num">' + d + '</span><span class="cal-sub">' + safe(sub) + '</span></button>';
+      if (isToday) selectedKey = y + '-' + pad2(mo) + '-' + pad2(d);
+    }
+    if (!selectedKey) selectedKey = y + '-' + pad2(mo) + '-01';
+    grid.innerHTML =
+      '<div class="cal-row cal-head">' + ['一', '二', '三', '四', '五', '六', '日'].map(w => '<div class="cal-cell cal-head-cell">' + w + '</div>').join('') + '</div>' +
+      '<div class="cal-row">' + cells + '</div>';
+    grid.onclick = (ev) => {
+      const c = ev.target.closest('[data-cal-day]');
+      if (c && grid.contains(c)) renderDayDetail(c.dataset.calDay);
+    };
+    renderDayDetail(selectedKey);
+  }
   const errBox = (id, msg) => '<div class="notice error" id="'+id+'" role="alert" style="margin-top:12px">'+safe(msg)+'</div>';
   const chip = (t) => '<span class="chip">'+safe(t)+'</span>';
   const elementClass = (t) => 'el-' + (['木','火','土','金','水'].includes(t) ? t : '土');
@@ -218,6 +299,30 @@
           '<div class="tools-summary"><h3>当日信息</h3><p>建除十二神：'+safe((p.officer&&p.officer.cn)||'')+((p.officer&&p.officer.noteCn)?'（'+safe(p.officer.noteCn)+'）':'')+'　纳音：'+safe(p.naYinCn||'')+'</p><p>日支冲：'+safe(p.clashBranch||'')+'（'+safe(p.clashAnimalCn||'')+'）　旬空：'+(voids.length?voids.map(safe).join('、'):'无')+'　旬首：'+safe(p.xunStart||'')+'</p><p>时辰范围：'+safe(p.hourRange||'')+'</p></div>'+
           '<p class="muted">每日干支按传统历法排定，属资料查询；本站不据此断言当日吉凶或特定事务宜忌。</p>'+
           '</div>';
+      }
+    },
+    calendar: {
+      title: '万年历', icon: '历',
+      desc: '按公历月份浏览每日农历、干支、生肖、节气、节日与冲煞，均由本地历法计算；本站不排日宜忌、不断当日吉凶。',
+      form: () => {
+        const now = new Date();
+        const y = now.getFullYear(), mo = now.getMonth() + 1;
+        const monthOpts = Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === mo ? ' selected' : '') + '>' + (i + 1) + '月</option>').join('');
+        return '<div class="tools-person-grid">' +
+          '<label>公历年份<input name="cal-year" type="number" min="1900" max="2100" value="' + y + '"></label>' +
+          '<label>月份<select name="cal-month">' + monthOpts + '</select></label>' +
+          '</div>' +
+          '<div class="tools-submit-row"><button class="primary" type="button" data-run="calendar"><span>历</span> 查看本月</button></div>' +
+          '<div id="cal-err"></div>' +
+          '<div id="cal-grid" class="cal-grid"></div>' +
+          '<div id="cal-detail"></div>';
+      },
+      run: (form) => {
+        const y = Number(form.querySelector('[name="cal-year"]').value);
+        const mo = Number(form.querySelector('[name="cal-month"]').value);
+        if (!y || !mo || y < 1900 || y > 2100 || mo < 1 || mo > 12) { $('#cal-err').innerHTML = errBox('cal-err', '请填写合法的公历年份与月份。'); return; }
+        $('#cal-err').innerHTML = '';
+        renderCalendar(y, mo);
       }
     }
   };

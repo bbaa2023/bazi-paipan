@@ -1,0 +1,156 @@
+/* ===== PWA 模块：乾元排盘 =====
+ * 只追加带 pwa- 前缀的规则与安全区适配，不改动共享布局。
+ */
+
+/* ---- 安装按钮（视觉对齐 .knowledge-link） ---- */
+.pwa-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #dfd1b7;
+  border-radius: 999px;
+  background: #f8f1e3;
+  color: #805c22;
+  font: 700 12px/1 "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.pwa-install-btn:hover { border-color: #c4a56a; background: #f3e7d0; }
+.pwa-install-btn[hidden] { display: none; }
+html.dark .pwa-install-btn { background: #132437; border-color: #2b3a4d; color: #d9b877; }
+html.dark .pwa-install-btn:hover { border-color: #c4a56a; background: #182c42; }
+
+/* ---- iOS 安装引导条 ---- */
+.pwa-ios-hint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d8c59f;
+  border-radius: 12px;
+  background: #fffdf8;
+  color: #253247;
+  box-shadow: 0 12px 36px #25324733;
+}
+.pwa-ios-hint b { display: block; font-size: 13px; }
+.pwa-ios-hint span { display: block; margin-top: 2px; color: #707b87; font-size: 11px; line-height: 1.5; }
+.pwa-ios-hint-close {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e2d6c0;
+  border-radius: 50%;
+  background: transparent;
+  color: #707b87;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ---- 新版本提示条 ---- */
+.pwa-update-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 9600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid #d8c59f;
+  border-radius: 12px;
+  background: #fffdf8;
+  color: #253247;
+  box-shadow: 0 12px 36px #25324733;
+  font-family: inherit;
+}
+.pwa-update-text {
+  flex: 1 1 auto;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.pwa-update-apply {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid #805c22;
+  border-radius: 999px;
+  background: #805c22;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.pwa-update-apply:disabled { opacity: .7; cursor: default; }
+.pwa-update-later {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #e2d6c0;
+  border-radius: 50%;
+  background: transparent;
+  color: #707b87;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+html.dark .pwa-update-bar {
+  background: #101f31;
+  border-color: #2b3a4d;
+  color: #dbe4ee;
+  box-shadow: 0 12px 36px #00000066;
+}
+html.dark .pwa-update-apply { background: #d9b877; border-color: #d9b877; color: #1a2230; }
+html.dark .pwa-update-later { border-color: #2b3a4d; color: #8fa0b3; }
+@media (min-width: 720px) {
+  .pwa-update-bar { left: auto; right: 20px; width: 340px; }
+}
+
+/* ---- 刘海屏 / 安全区（仅在不支持时自动跳过） ---- */
+@supports (padding: env(safe-area-inset-top)) {
+  .topbar {
+    padding-top: env(safe-area-inset-top);
+    height: calc(64px + env(safe-area-inset-top));
+  }
+  .guide-topbar {
+    padding-top: env(safe-area-inset-top);
+    height: calc(66px + env(safe-area-inset-top));
+  }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  .p17-modal,
+  .p18-modal { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (max-width: 680px) {
+  @supports (padding: env(safe-area-inset-top)) {
+    .topbar { height: calc(58px + env(safe-area-inset-top)); }
+  }
+  .pwa-install-text { display: none; }
+}
+
+@media (max-width: 760px) {
+  @supports (padding: env(safe-area-inset-top)) {
+    .guide-topbar { height: calc(60px + env(safe-area-inset-top)); }
+  }
+}
+
+/* 小屏且可安装时，让出顶栏空间给安装按钮 */
+@media (max-width: 420px) {
+  .pwa-installable .privacy { display: none; }
+}
+
+/* iOS 地址栏收起时的视口高度 */
+@supports (height: 100dvh) {
+  .category-shell,
+  .article-shell { min-height: calc(100dvh - 140px); }
+}

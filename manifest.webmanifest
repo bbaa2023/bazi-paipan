@@ -1,0 +1,52 @@
+{
+  "id": "/",
+  "name": "乾元排盘",
+  "short_name": "乾元排盘",
+  "description": "传统四柱八字排盘工具：浏览器本地计算，出生信息不发送到第三方服务。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a1628",
+  "theme_color": "#0a1628",
+  "categories": ["lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-maskable-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "开始排盘",
+      "short_name": "排盘",
+      "url": "./index.html"
+    },
+    {
+      "name": "八字工具集",
+      "short_name": "工具集",
+      "url": "./tools.html"
+    },
+    {
+      "name": "八字知识库",
+      "short_name": "知识库",
+      "url": "./guide/index.html"
+    }
+  ]
+}

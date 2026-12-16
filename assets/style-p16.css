@@ -20,7 +20,15 @@
 }
 .gender-opt input:focus-visible + span { box-shadow: 0 0 0 3px #b98b452b; }
 html.dark .gender-opt span { background: var(--card2, #152238); color: var(--text, #e0e6f0); }
-html.dark .gender-opt input:checked + span { color: #0a1628; }
+/* 暗色主题下必须显式恢复选中态的金色填充：
+   上面那条 html.dark .gender-opt span 与本文件第 15 行的 input:checked + span 特异性相同、
+   但位置更靠后，会把金色渐变盖成深色卡底；若只改文字色，就成了深蓝底配深蓝字，
+   选中项几乎不可见，用户可能误点另一性别，导致大运顺逆排错。 */
+html.dark .gender-opt input:checked + span {
+  background: linear-gradient(135deg, #c7a05e, #b98b45);
+  color: #0a1628;
+  border-color: #d5b77e;
+}
 @media (max-width: 680px) {
   .gender-seg { height: 41px; }
   .gender-opt span { height: 41px; }

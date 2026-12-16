@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a1628">
+  <meta name="robots" content="noindex">
+  <title>网络未连接｜乾元排盘</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+      background: radial-gradient(ellipse at 50% 0%, #14243a, #0a1628 62%);
+      color: #e8e1d2;
+      font: 15px/1.8 "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    main { width: min(100%, 420px); text-align: center; }
+    img { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 12px 30px #0006; }
+    h1 { margin: 20px 0 8px; font: 600 22px/1.4 "Noto Serif SC", "Songti SC", serif; letter-spacing: .06em; }
+    p { margin: 0 0 10px; color: #a9b2be; font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+    .actions a, .actions button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border: 1px solid #40506a;
+      border-radius: 999px;
+      background: #132437;
+      color: #d9b877;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .actions a { background: #b98b45; border-color: #b98b45; color: #1a1206; }
+    .hint { margin-top: 26px; color: #7c8798; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/assets/icons/icon-192.png" alt="乾元排盘">
+    <h1>当前处于离线状态</h1>
+    <p>排盘页、八字工具集和知识库已缓存在本机，可断网继续使用。</p>
+    <p>如果你打开的是尚未缓存的内容，请恢复网络后重新加载。</p>
+    <div class="actions">
+      <a href="/index.html">返回排盘</a>
+      <button type="button" onclick="location.reload()">重新加载</button>
+    </div>
+    <p class="hint">出生信息始终只在当前浏览器内计算。</p>
+  </main>
+</body>
+</html>

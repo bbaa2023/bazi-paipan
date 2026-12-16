@@ -1,45 +1,21 @@
-/* ===== P14 五行个数比例条 · 独立脚本 =====
-   不改 app.js：从表单重算本命，取主气天干地支个数（stemsBranchesOnly，整数）。
-   对标问真「五行个数」：五行横条 + 右侧「N个 + 十神」，不再显示百分比；
-   阵营力量对比（帮扶 / 克泄耗）同步改用个数。旺衰喜忌其余模块保持原位。 */
+/* ===== P14 五行个数比例条 · 只读视图 =====
+   本脚本不再从表单重算命盘，而是读取 window.BaziApp.getState() 中的同一张命盘。
+   这样表单改动但尚未重新排盘时，五行条不会与上方柱盘、岁运细盘出现两套结果。
+   仍只做展示层增强：五行个数条 + 帮扶 / 克泄耗个数。 */
 (function () {
   'use strict';
   var results = document.getElementById('results');
-  var form = document.getElementById('birth-form');
-  if (!results || !form) return;
+  if (!results) return;
 
   var KEYS = ['木', '火', '土', '金', '水'];
-  var SHENG = ['木', '火', '土', '金', '水']; // 相生：木→火→土→金→水
-  var KE = ['木', '土', '水', '火', '金'];    // 相克：木→土→水→火→金
+  var SHENG = ['木', '火', '土', '金', '水'];
+  var KE = ['木', '土', '水', '火', '金'];
+  var lastChart = null;
 
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
-  function readBirth() {
-    var fd = new FormData(form);
-    var bd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(fd.get('birthdate') || ''));
-    if (!bd) return null;
-    var hourRaw = fd.get('hour');
-    return {
-      year: +bd[1], month: +bd[2], day: +bd[3],
-      hour: hourRaw === '' ? null : Number(hourRaw),
-      minute: Number(fd.get('minute')),
-      longitude: fd.get('longitude') === '' ? null : Number(fd.get('longitude')),
-      tzOffsetHours: Number(fd.get('tzOffsetHours')),
-      unknownTime: hourRaw === '',
-      sect: Number(fd.get('sect')),
-      gender: fd.get('gender') === '' ? null : Number(fd.get('gender'))
-    };
-  }
-
-  function getChart() {
-    var eng = window.BaziEngine || {};
-    var b = readBirth();
-    if (!b || typeof eng.computeBazi !== 'function') return null;
-    try { return eng.computeBazi(b); } catch (e) { return null; }
   }
 
   // 由日主五行推十神角色：印（生我）/ 比劫（同我）/ 食伤（我生）/ 财（我克）/ 官杀（克我）
@@ -59,11 +35,15 @@
     return '—';
   }
 
-  function patch() {
+  function patch(state) {
+    if (!state || !state.ready || !state.chart) return;
+    // 同一张命盘只需改写一次；旧的 MutationObserver 会因自身写入而反复触发。
+    if (state.chart === lastChart) return;
     var overview = document.getElementById('overview-panel');
-    if (!overview || results.hidden) return;
-    var chart = getChart();
-    if (!chart || !chart.fiveElements) return;
+    if (!overview) return;
+    var chart = state.chart;
+    if (!chart.fiveElements) return;
+    lastChart = chart;
 
     // 主气天干地支个数（整数，对应问真「五行个数」口径）
     var fe = chart.fiveElements;
@@ -112,11 +92,12 @@
     }
   }
 
-  function init() { setTimeout(patch, 0); }
-  if (window.MutationObserver) {
-    try {
-      new MutationObserver(init).observe(results, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-    } catch (e) {}
+  if (window.BaziApp && typeof window.BaziApp.subscribe === 'function') {
+    window.BaziApp.subscribe(patch);
+  } else {
+    // 兼容脚本顺序异常：延迟一帧再尝试一次，不做表单重算。
+    setTimeout(function () {
+      if (window.BaziApp && typeof window.BaziApp.subscribe === 'function') window.BaziApp.subscribe(patch);
+    }, 0);
   }
-  init();
 })();

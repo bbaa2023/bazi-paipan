@@ -39,3 +39,31 @@ git pull --ff-only
 ## 5. 版权说明
 
 上游引擎按 MIT License 发布。本仓库在 `vendor/LICENSE.bazi-engine` 保留完整许可证，浏览器 bundle 内原有版权声明也保持不变。页面底部仅用简短文字标注引擎名称及许可证，并链接上游项目。请勿删除随代码提供的版权和许可证文本。
+
+## 6. PWA 部署要求
+
+安装到桌面、独立窗口和离线运行依赖以下两点，部署时必须保留：
+
+1. **HTTPS**：PWA 安装与 Service Worker 都要求安全上下文（本站已配置证书）。
+2. **不缓存 `sw.js` 与 `manifest.webmanifest`**：否则站点更新后，用户端仍会长期运行旧版本。宝塔 Nginx 可在站点配置中加入：
+
+```nginx
+location = /sw.js {
+    default_type application/javascript;
+    add_header Cache-Control "no-cache, no-store, must-revalidate";
+    add_header Service-Worker-Allowed "/";
+}
+
+location = /manifest.webmanifest {
+    default_type application/manifest+json;
+    add_header Cache-Control "no-cache";
+}
+```
+
+注意：
+
+- `sw.js` 必须位于站点根目录（`/www/wwwroot/bazi.xiulian.lat/sw.js`），这样作用域才是 `/`。
+- 如果启用了宝塔「网站缓存」、CDN 或反向代理缓存，要把 `/sw.js` 和 `/manifest.webmanifest` 加入排除列表。
+- `git pull` 只更新服务器文件；用户端要等新 Service Worker 安装完成、并在下次启动 App 时才会生效，这是预期的「静默更新」行为。
+
+现象排查：如果线上样式已更新但 App 里仍是旧版，先确认 `sw.js` 的响应头没有缓存、且 `sw.js` 内的 `CACHE_VERSION` 与 `PRECACHE` 已随资源 `?v=` 一起更新。维护规则见 [PWA 封装与缓存维护](PWA_PLAN.md)。

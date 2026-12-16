@@ -1,52 +1,22 @@
-/* ===== P18 出生地址两级级联下拉 ===== */
+/* ===== P18 出生地址：省份 + 地市合并为一个滚轮入口 ===== */
 .p18-hidden { display: none !important; }
 
 .p18-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .p18-field-title { color: #526071; font-size: 12px; font-weight: 650; }
-.p18-row { display: flex; gap: 10px; }
-.p18-prov, .p18-city {
-  flex: 1 1 0; min-width: 0; height: 42px; padding: 0 12px;
-  border: 1px solid var(--gold, #d5b77e); border-radius: 10px;
-  background: #fffdf8; color: var(--text, #34455a); font-size: 14px;
-  outline: none; cursor: pointer;
+
+/* 单入口按钮与出生时间同排：桌面占第 3–4 列 */
+.p18-field {
+  grid-column: 3 / -1;
+  width: 100%;
+  min-width: 0;
 }
-.p18-prov:hover, .p18-city:hover { border-color: #a9782e; }
-.p18-prov:focus, .p18-city:focus { border-color: #a9782e; }
+
+@media (max-width: 900px) {
+  .p18-field { grid-column: 1 / -1; }
+}
 
 /* 暗色适配 */
 html.dark .p18-field-title { color: var(--text, #e0e6f0); }
-html.dark .p18-prov, html.dark .p18-city {
-  background: var(--card2, #152238); color: var(--text, #e0e6f0);
-  border-color: #33445c;
-}
-html.dark .p18-prov:hover, html.dark .p18-city:hover { border-color: #c7a05e; }
-
-
-/* P22：出生地级联选择器占满表单整行，避免两个下拉被挤进单个网格格子 */
-.p18-field {
-  grid-column: 1 / -1;
-  width: 100%;
-  min-width: 0;
-}
-.p18-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-}
-.p18-prov, .p18-city {
-  width: 100%;
-  min-width: 0;
-}
-.p18-city:disabled {
-  opacity: .72;
-  cursor: not-allowed;
-}
-.p18-prov:focus-visible, .p18-city:focus-visible {
-  outline: 3px solid rgba(169, 120, 46, .25);
-  outline-offset: 2px;
-}
 
 /* P22：手机端表单、导航、排盘结果统一收口 */
 @media (max-width: 680px) {
@@ -73,15 +43,7 @@ html.dark .p18-prov:hover, html.dark .p18-city:hover { border-color: #c7a05e; }
     align-items: start;
   }
   .p17-field, .p18-field { grid-column: 1 / -1; }
-  .p18-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
-  }
-  .p18-prov, .p18-city {
-    height: 44px;
-    padding-left: 11px;
-    font-size: 15px;
-  }
+  .form-name { grid-column: 1 / -1; }
   .form-grid input, .form-grid select {
     min-width: 0;
     max-width: 100%;
@@ -134,6 +96,82 @@ html.dark .p18-prov:hover, html.dark .p18-city:hover { border-color: #c7a05e; }
   .shell { width: calc(100% - 14px); }
   .panel { padding-left: 10px; padding-right: 10px; }
   .p18-field-title { font-size: 12px; }
-  .p18-prov, .p18-city { font-size: 14px; }
+  .p18-opt { font-size: 14px; }
   .pillar { padding-left: 2px; padding-right: 2px; }
 }
+
+/* ===== P18 出生地滚轮选择（省份 + 地市合并为一个入口） ===== */
+.p18-place-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--gold, #d5b77e);
+  border-radius: 10px; background: #fffdf8; color: var(--text, #34455a);
+  font-size: 14px; cursor: pointer; text-align: left;
+}
+.p18-place-btn:hover { border-color: #a9782e; }
+.p18-place-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.p18-place-btn.is-empty .p18-place-text { color: #8a94a6; }
+.p18-place-arrow { color: #a9782e; font-size: 13px; }
+
+.p18-modal { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: flex-end; justify-content: center; }
+.p18-mask { position: absolute; inset: 0; background: rgba(20, 26, 38, .5); }
+.p18-sheet {
+  position: relative; width: 100%; max-width: 520px; background: #fbf8f1;
+  border-radius: 18px 18px 0 0; padding: 16px 16px 20px; box-shadow: 0 -10px 40px rgba(20,26,38,.28);
+}
+@media (min-width: 680px) {
+  .p18-modal { align-items: center; }
+  .p18-sheet { border-radius: 18px; margin: 20px; }
+}
+
+.p18-sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.p18-sheet-title { font-size: 15px; font-weight: 700; color: #34455a; }
+.p18-close {
+  margin-left: auto; width: 34px; height: 34px; border: none; background: transparent;
+  color: #526071; font-size: 22px; cursor: pointer; border-radius: 8px;
+}
+.p18-close:hover { background: rgba(0,0,0,.06); }
+
+.p18-cols { display: flex; gap: 8px; }
+.p18-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; position: relative; }
+.p18-col-label { font-size: 12px; color: #8a94a6; margin-bottom: 8px; }
+.p18-wheel { position: relative; width: 100%; height: 180px; }
+.p18-col-list {
+  position: relative; height: 180px; width: 100%; overflow-y: auto; scrollbar-width: none;
+  scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y;
+  mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent);
+}
+.p18-col-list::-webkit-scrollbar { display: none; }
+.p18-col-list::before,
+.p18-col-list::after { content: ""; display: block; height: 72px; }
+.p18-opt {
+  height: 36px; line-height: 36px; text-align: center; font-size: 15px; color: #526071;
+  border-radius: 8px; cursor: pointer; scroll-snap-align: center; white-space: nowrap;
+}
+.p18-opt.active { color: #8a5a17; font-weight: 700; background: rgba(213, 183, 126, .18); }
+.p18-band {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: 36px; border-radius: 8px; pointer-events: none;
+  border-top: 1px solid rgba(169,120,46,.28); border-bottom: 1px solid rgba(169,120,46,.28);
+  background: rgba(213, 183, 126, .07);
+}
+
+.p18-actions { display: flex; gap: 12px; margin-top: 16px; }
+.p18-btn { flex: 1; height: 46px; border-radius: 999px; font-size: 15px; cursor: pointer; }
+.p18-cancel { background: transparent; border: 1px solid #c9d1dc; color: #526071; }
+.p18-ok { background: #141a26; color: #f3e2b8; border: 1px solid #141a26; font-weight: 700; }
+
+body.p18-locked { overflow: hidden; }
+
+html.dark .p18-place-btn { background: var(--card2, #152238); color: var(--text, #e0e6f0); border-color: #33445c; }
+html.dark .p18-place-btn:hover { border-color: #c7a05e; }
+html.dark .p18-place-btn.is-empty .p18-place-text { color: #93a1b8; }
+html.dark .p18-sheet { background: #16233a; }
+html.dark .p18-sheet-title { color: var(--text, #e0e6f0); }
+html.dark .p18-close { color: var(--text, #e0e6f0); }
+html.dark .p18-col-label { color: #93a1b8; }
+html.dark .p18-opt { color: #c6d0e0; }
+html.dark .p18-opt.active { color: #f3e2b8; background: rgba(213,183,126,.16); }
+html.dark .p18-cancel { border-color: #33445c; color: var(--text, #e0e6f0); }
+html.dark .p18-band { border-color: rgba(212,168,67,.34); background: rgba(212,168,67,.08); }
+

@@ -98,6 +98,28 @@
 .fy-final-advice p{margin:5px 0 9px;color:#435267;font-size:13px;line-height:1.8}
 .fy-final-advice>small{display:block;padding-top:8px;border-top:1px dashed #ded4c1;color:#7f786b;font-size:10px;line-height:1.7}
 .fy-final-advice footer{margin-top:8px;color:#a19a8e;font-size:10px;line-height:1.6}
+/* W-2 逐字力量计分表（折叠细节区） */
+.fy-final-detail{margin:0 18px 15px;padding:12px 13px;border:1px solid #eee8dc;border-radius:12px;background:#fff}
+.fy-final-detail>summary{display:flex;align-items:baseline;gap:9px;cursor:pointer;color:#34455a;font-size:13px;font-weight:850;list-style:none}
+.fy-final-detail>summary::-webkit-details-marker{display:none}
+.fy-final-detail>summary:before{content:"▸";color:#98733b;font-size:11px}
+.fy-final-detail[open]>summary:before{content:"▾"}
+.fy-final-detail>summary small{color:#9b9488;font-size:10px;font-weight:500}
+.fy-final-brk-head,.fy-final-brk-row{display:grid;grid-template-columns:minmax(46px,.7fr) 34px minmax(64px,.9fr) 54px 46px;align-items:center;gap:6px}
+.fy-final-brk-head{margin:10px 0 4px;color:#958d80;font-size:10px;font-weight:700}
+.fy-final-brk-row{padding:6px 4px;border-top:1px dashed #eee8dc;font-size:12px}
+.fy-final-brk-char{font-size:15px;font-weight:900}
+.fy-final-brk-kind{color:#5a6675;font-size:11px}
+.fy-final-brk-god{color:#35465a;font-size:11px;font-weight:700}
+.fy-final-brk-w{text-align:right;color:#34455a;font-weight:700}
+.fy-final-brk-w em{font-style:normal;color:#98733b;font-size:10px;margin-left:2px}
+/* W-4 喜忌分层四宫格 */
+.fy-final-gods.four{grid-template-columns:1fr 1fr}
+.fy-final-god-card.xi{background:#e8f1f7;border-color:#c3d9e6;color:#2f6486}
+.fy-final-god-card.idle{background:#f0f0ee;border-color:#ddd9d0;color:#5f6670}
+.fy-final-god-card.idle>strong{color:#4a525c}
+.fy-final-root{margin:5px 0 0;color:#d8dfeb;font-size:12px;line-height:1.6}
+.fy-final-root b{color:#f0cf83}
 @media(max-width:680px){
  .fy-final-heading{padding:14px 13px 10px}
  .fy-final-anchor{align-items:flex-start;flex-wrap:wrap;gap:9px;padding:11px 13px}
@@ -107,6 +129,8 @@
  .fy-final-verdict-main strong{font-size:40px}
  .fy-final-verdict p{font-size:12px}
  .fy-final-section{padding:12px 11px}
+ .fy-final-detail{margin:0 11px 13px;padding:11px 10px}
+ .fy-final-brk-head,.fy-final-brk-row{grid-template-columns:minmax(40px,.7fr) 28px minmax(56px,.9fr) 48px 40px;gap:4px}
  .fy-final-composition{grid-template-columns:1fr;gap:4px}
  .fy-final-row{grid-template-columns:minmax(48px,.6fr) 10px minmax(45px,.65fr) 10px minmax(95px,1.3fr);gap:4px;padding:7px 5px}
  .fy-final-element{gap:3px;font-size:13px}
@@ -114,6 +138,7 @@
  .fy-final-god{font-size:11px}
  .fy-final-camp{padding:5px 5px;font-size:10px}
  .fy-final-gods{grid-template-columns:1fr;padding:12px 11px}
+ .fy-final-gods.four{grid-template-columns:1fr 1fr;gap:9px}
  .fy-final-god-card>strong{font-size:23px}
  .fy-final-advice{margin:0 11px 13px;padding:11px 12px}
  .fy-final-advice p{font-size:12px}
@@ -156,6 +181,7 @@
  .fy-final-god small{font-size:10px}
  .fy-final-camp{padding:5px 7px;font-size:10px;white-space:normal;text-align:center;line-height:1.35}
  .fy-final-gods{grid-template-columns:1fr;gap:9px}
+ .fy-final-gods.four{grid-template-columns:1fr 1fr}
  .fy-final-god-card{min-height:0;height:auto;padding:12px 13px}
  .fy-final-god-card>small{font-size:12px}
  .fy-final-advice{padding:12px}
@@ -369,7 +395,7 @@
 /* P2 第五批：关系分类总览与快速定位 */
 .relation-overview{margin:16px 0;padding:15px;border:1px solid #e6dac4;border-radius:14px;background:linear-gradient(135deg,#fffdf8,#f8f1e5)}
 .relation-overview-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:11px}
-.relation-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.relation-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .relation-overview-item{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;min-height:48px;padding:9px 10px;border:1px solid #e5d6b9;border-radius:10px;background:#fff;color:#55452e;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
 .relation-overview-item strong{display:inline-grid;place-items:center;min-width:25px;height:25px;padding:0 6px;border-radius:20px;background:#f3e8d1;color:#735b32;font-size:12px}
 .relation-overview-item:hover:not(:disabled){border-color:#a8874e;background:#fbf5e9}
@@ -508,6 +534,19 @@
 .wedding-day .weekday{color:#8a8577;font-size:11px;font-weight:600}
 .wedding-signals{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .kua-dir h3{font-size:13px}
+/* 万年历月历网格 */
+.cal-grid{margin:12px 0 4px}
+.cal-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-head-cell{color:#805c22;font-size:11px;font-weight:700;text-align:center;padding:4px 0}
+.cal-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px;padding:6px 3px;border:1px solid var(--line,#e5d9c2);border-radius:10px;background:#fffdf8;font:inherit;color:var(--text);cursor:pointer;transition:border-color .15s ease,background .15s ease}
+button.cal-cell{appearance:none;-webkit-appearance:none}
+.cal-cell:hover{border-color:var(--gold,#a87c3c)}
+.cal-empty{border:0;background:transparent;min-height:0}
+.cal-num{font-size:14px;font-weight:650;line-height:1}
+.cal-sub{font-size:10px;color:var(--muted,#7b8590);line-height:1.15;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-cell.cal-today{border-color:var(--gold,#a87c3c);background:rgba(201,164,94,.12)}
+.cal-cell.cal-today .cal-num{color:var(--gold-dark,#86632a)}
+#cal-detail{margin-top:12px}
 @media(max-width:680px){
  .tools-content{padding:14px 1px}
  .tools-intro{padding:12px;gap:10px}
@@ -716,3 +755,160 @@ body{font-family:var(--sans);background-image:
 .pillar-relation-category .relation-category-heading{margin-bottom:9px}
 .pillar-relation-category .relation-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
 @media(max-width:680px){.pillar-relation-category{padding:9px}.pillar-relation-category .relation-category-grid{grid-template-columns:1fr}}
+
+/* P6 视觉：四柱纳音/神煞徽记化（仅装饰，不改变命理信息与吉凶判断） */
+.pillar-nayin>span,
+.pillar-shensha>span{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  color:#8a6b3a;
+  font-weight:800;
+  letter-spacing:.12em;
+}
+.pillar-nayin>span::before,
+.pillar-shensha>span::before{
+  content:"";
+  width:3px;
+  height:11px;
+  flex:0 0 3px;
+  border-radius:2px;
+  background:linear-gradient(180deg,#e2c489,#a87c3c);
+  box-shadow:0 0 0 1px rgba(176,124,60,.12);
+}
+.pillar-nayin b.pillar-nayin-value{
+  --ny:var(--el,#a8732f);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  padding:4px 10px 4px 9px;
+  border:1px solid color-mix(in srgb,var(--ny) 30%,#e6dac7);
+  border-radius:9px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--ny) 12%,#fffdf8),#fffdf8 78%);
+  color:color-mix(in srgb,var(--ny) 72%,#4f3f28);
+  font-family:var(--serif);
+  font-size:12.5px;
+  font-weight:800;
+  letter-spacing:.05em;
+  line-height:1.35;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 3px rgba(120,90,40,.08);
+}
+.pillar-nayin b.pillar-nayin-value::before{
+  content:"";
+  width:7px;
+  height:7px;
+  flex:0 0 7px;
+  border-radius:2px;
+  transform:rotate(45deg);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--ny) 68%,#fff),var(--ny));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--ny) 14%,transparent);
+}
+.pillar-shensha-list em{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  padding:3px 10px 3px 8px;
+  border:1px solid #ddc49b;
+  border-radius:7px;
+  background:linear-gradient(135deg,#fdf8ee,#f4e7cf);
+  color:#7a5525;
+  font-size:12px;
+  font-weight:750;
+  font-style:normal;
+  line-height:1.45;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(120,90,40,.10);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+.pillar-shensha-list em::before{
+  content:"";
+  width:5px;
+  height:5px;
+  flex:0 0 5px;
+  border-radius:1.5px;
+  transform:rotate(45deg);
+  background:linear-gradient(135deg,#d9b064,#a87c3c);
+  box-shadow:0 0 0 2px rgba(176,124,60,.12);
+}
+.pillar-shensha-list em:hover{
+  border-color:#c9a45f;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 6px rgba(140,100,40,.16);
+  transform:translateY(-1px);
+}
+@media(max-width:680px){
+  .pillar-nayin>span::before,
+  .pillar-shensha>span::before{width:2px;height:9px;flex-basis:2px}
+  .pillar-nayin b.pillar-nayin-value{font-size:10.5px;padding:3px 7px;gap:4px}
+  .pillar-nayin b.pillar-nayin-value::before{width:5px;height:5px;flex-basis:5px}
+  .pillar-shensha-list em{font-size:10px;padding:2px 7px;gap:4px}
+  .pillar-shensha-list em::before{width:4px;height:4px;flex-basis:4px}
+}
+@media(max-width:380px){
+  .pillar-nayin b.pillar-nayin-value{font-size:9.5px;padding:2px 6px}
+  .pillar-shensha-list em{font-size:9.5px;padding:2px 6px}
+}
+
+/* ===== 干支五行着色（大运 / 流年 / 流月文字） ===== */
+.gz-el-木{color:#2f6f50}
+.gz-el-火{color:#b03a2e}
+.gz-el-土{color:#a8732f}
+.gz-el-金{color:#74818b}
+.gz-el-水{color:#2f6e9e}
+html.dark .gz-el-木{color:#74c99b}
+html.dark .gz-el-火{color:#ef8a7a}
+html.dark .gz-el-土{color:#d9b06a}
+html.dark .gz-el-金{color:#c3ccd2}
+html.dark .gz-el-水{color:#74b4e0}
+
+/* ===== 开始排盘按钮：与夏令时同排，靠右 ===== */
+.form-submit{
+  grid-column: 2 / -1;
+  justify-self: end;
+  align-self: end;
+  min-width: 220px;
+  height: 42px;
+  padding: 0 30px;
+  border: 1px solid #0d1117;
+  border-radius: 10px;
+  background: #14181f;
+  color: #f7f1e3;
+  font-weight: 750;
+  letter-spacing: .06em;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.12);
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s, background .15s;
+}
+.form-submit span{color:#d9b06a}
+.form-submit:hover{
+  background: #1c222c;
+  box-shadow: 0 9px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.form-submit:active{transform: scale(.985)}
+html.dark .primary.form-submit{
+  background:#0b1220 !important;
+  border-color:#2b3a50 !important;
+  color:#f3e6c8 !important;
+}
+html.dark .primary.form-submit:hover{background:#121c2e !important}
+
+/* ===== 命主姓名标签（结果标题右侧） ===== */
+.chart-name{
+  display:inline-flex;
+  align-items:center;
+  padding:6px 12px;
+  border:1px solid #d9cfbc;
+  border-radius:999px;
+  background:#f7f4ec;
+  color:#526071;
+  font-size:12px;
+  font-weight:650;
+  letter-spacing:.03em;
+}
+html.dark .chart-name{background:#182840;border-color:#33445c;color:#d7dfea}
+
+@media(max-width:900px){
+  .form-submit{grid-column: 1 / -1; justify-self: stretch; min-width: 0}
+}
+

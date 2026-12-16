@@ -7,7 +7,7 @@
   var form = document.getElementById('birth-form');
   if (!form) return;
 
-  var Solar = window.Solar, Lunar = window.Lunar;
+  var Solar = window.Solar, Lunar = window.Lunar, LunarYear = window.LunarYear;
   var ITEM_H = 36, VISIBLE = 5;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -25,17 +25,18 @@
     var bd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ctrl('birthdate').value || ''));
     var hRaw = ctrl('hour').value;
     var h = (hRaw === '' || hRaw == null) ? null : Number(hRaw);
-    var mi = Number(ctrl('minute').value);
+    var miRaw = ctrl('minute').value;
+    var mi = (miRaw === '' || miRaw == null) ? null : Number(miRaw);
     return {
       y: bd ? +bd[1] : 1990, m: bd ? +bd[2] : 1, d: bd ? +bd[3] : 15,
-      h: h == null ? 12 : h, mi: Number.isFinite(mi) ? mi : 0
+      h: h, mi: Number.isFinite(mi) ? mi : null
     };
   }
   function writeControls(sy, sm, sd, h, mi) {
     var bd = ctrl('birthdate');
     if (bd) bd.value = sy + '-' + pad2(sm) + '-' + pad2(sd);
-    var hr = ctrl('hour'); if (hr) hr.value = String(h);
-    var mr = ctrl('minute'); if (mr) mr.value = String(mi);
+    var hr = ctrl('hour'); if (hr) hr.value = (h == null ? '' : String(h));
+    var mr = ctrl('minute'); if (mr) mr.value = (mi == null ? '' : String(mi));
   }
 
   // ---- 公历 / 农历互转（容错，失败返回 null） ----
@@ -56,6 +57,43 @@
     } catch (e) { return null; }
   }
   function daysInSolar(y, m) { return new Date(y, m, 0).getDate(); }
+  // 农历某月天数：29 或 30，用回读校验探测，避免小月出现 30 日。
+  var lunarDayCache = {};
+  function daysInLunar(y, m) {
+    var key = y + '-' + m;
+    if (lunarDayCache[key]) return lunarDayCache[key];
+    var n = 29;
+    if (Lunar) {
+      for (var d = 30; d >= 29; d--) {
+        try {
+          var s = Lunar.fromYmd(y, m, d);
+          if (s && s.getDay() === d) { n = d; break; }
+        } catch (e) { /* 该日不存在 */ }
+      }
+    }
+    lunarDayCache[key] = n;
+    return n;
+  }
+  // ---- 农历月 / 日名称 ----
+  var LUNAR_MONTH_NAMES = ['正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊'];
+  var LUNAR_DAY_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  function lunarMonthName(m) {
+    var leap = m < 0, abs = Math.abs(m);
+    var base = LUNAR_MONTH_NAMES[abs - 1] || String(abs);
+    return (leap ? '闰' : '') + base + '月';
+  }
+  function lunarDayName(d) {
+    if (d === 10) return '初十';
+    if (d === 20) return '二十';
+    if (d === 30) return '三十';
+    if (d < 10) return '初' + LUNAR_DAY_DIGITS[d];
+    if (d < 20) return '十' + LUNAR_DAY_DIGITS[d - 10];
+    return '廿' + LUNAR_DAY_DIGITS[d - 20];
+  }
+  function leapMonthOf(y) {
+    if (!LunarYear) return 0;
+    try { return LunarYear.fromYear(y).getLeapMonth() || 0; } catch (e) { return 0; }
+  }
 
   // ---- 状态 ----
   var init = readControls();
@@ -80,6 +118,9 @@
   var hourLabel = ctrl('hour').closest('label');
   var minuteLabel = ctrl('minute').closest('label');
   [birthLabel, hourLabel, minuteLabel].forEach(function (lb) { if (lb) lb.classList.add('p17-hidden'); });
+  // 分允许留空表示“未知”；原生控件隐藏后不再参与浏览器必填校验。
+  var minuteCtrl = ctrl('minute');
+  if (minuteCtrl) minuteCtrl.removeAttribute('required');
 
   var field = el('div', 'p17-field');
   var fieldTitle = el('span', 'p17-field-title', '出生时间');
@@ -106,8 +147,12 @@
   COLS.forEach(function (c) {
     var col = el('div', 'p17-col');
     col.appendChild(el('div', 'p17-col-label', c.label));
+    var wheel = el('div', 'p17-wheel');
     var list = el('div', 'p17-col-list');
-    col.appendChild(list);
+    var band = el('div', 'p17-band');
+    wheel.appendChild(list);
+    wheel.appendChild(band);
+    col.appendChild(wheel);
     colsBox.appendChild(col);
     colLists[c.key] = list;
   });
@@ -126,89 +171,215 @@
     if (key === 'y') {
       var arr = []; for (var y = 1900; y <= 2100; y++) arr.push(y); return arr;
     }
-    if (key === 'm') { var a = []; for (var m = 1; m <= 12; m++) a.push(m); return a; }
-    if (key === 'h') { var b = []; for (var h = 0; h <= 23; h++) b.push(h); return b; }
-    if (key === 'mi') { var c = []; for (var x = 0; x <= 59; x++) c.push(x); return c; }
+    if (key === 'm') {
+      var a = [];
+      var leap = (state.cal === 'lunar') ? leapMonthOf(state.ly) : 0;
+      for (var m = 1; m <= 12; m++) { a.push(m); if (leap === m) a.push(-m); }
+      return a;
+    }
+    if (key === 'h') {
+      var b = ['unknown']; for (var h = 0; h <= 23; h++) b.push(h);
+      return b;
+    }
+    if (key === 'mi') { var c = ['unknown']; for (var x = 0; x <= 59; x++) c.push(x); return c; }
     // 日：按当前年/月给天数
     if (state.cal === 'lunar') {
-      var ld = []; for (var i = 1; i <= 30; i++) ld.push(i); return ld;
+      var ld = []; var lmax = daysInLunar(state.ly, state.lm);
+      for (var i = 1; i <= lmax; i++) ld.push(i); return ld;
     }
     var n = daysInSolar(state.y, state.m);
     var dd = []; for (var j = 1; j <= n; j++) dd.push(j); return dd;
   }
   function currentVal(key) {
+    if (key === 'h') return state.h == null ? 'unknown' : state.h;
+    if (key === 'mi') return state.mi == null ? 'unknown' : state.mi;
     if (state.cal === 'lunar') {
       if (key === 'y') return state.ly;
       if (key === 'm') return state.lm;
       if (key === 'd') return state.ld;
-      if (key === 'h') return state.h;
-      return state.mi;
     }
     return state[key];
   }
   function setVal(key, v) {
+    if (key === 'h') {
+      state.h = (v === 'unknown' ? null : v);
+      if (state.h == null) state.mi = null; // 时辰未知时，分也按未知处理
+      return;
+    }
+    if (key === 'mi') { state.mi = (v === 'unknown' ? null : v); return; }
     if (state.cal === 'lunar') {
       if (key === 'y') state.ly = v;
       else if (key === 'm') state.lm = v;
       else if (key === 'd') state.ld = v;
-      else if (key === 'h') state.h = v;
-      else state.mi = v;
     } else {
       state[key] = v;
     }
   }
+  function displayVal(key, v) {
+    if ((key === 'h' || key === 'mi') && v === 'unknown') return '未知';
+    if (state.cal === 'lunar') {
+      if (key === 'm') return lunarMonthName(v);
+      if (key === 'd') return lunarDayName(v);
+    }
+    return String(v);
+  }
 
   // ---- 渲染单列 ----
   var silent = false;
+  var targets = {};      // 每列当前目标下标（滚轮累积用）
+  var rafId = {};
+  var animTimer = {};
+  var animToken = {};
+  var animating = {};    // 程序驱动的滚动进行中，暂停 scroll 回写
+  var scrollTimer = {};
+
+  // 自己驱动短程滚动动画：比原生 smooth 更可控，且不会因连续滚轮事件叠加滞后。
+  function animateTo(key, idx) {
+    var list = colLists[key];
+    if (!list) return;
+    targets[key] = idx;
+    var top = idx * ITEM_H;
+    var token = (animToken[key] || 0) + 1;
+    animToken[key] = token;
+    if (rafId[key]) cancelAnimationFrame(rafId[key]);
+    clearTimeout(animTimer[key]);
+    clearTimeout(scrollTimer[key]);
+
+    var start = list.scrollTop;
+    var delta = top - start;
+    if (Math.abs(delta) < 1) { list.scrollTop = top; animating[key] = false; return; }
+
+    animating[key] = true;
+    var duration = Math.min(240, 120 + Math.abs(delta) * 0.25);
+    var t0 = performance.now();
+    var done = false;
+    function finish() {
+      if (done || animToken[key] !== token) return;
+      done = true;
+      list.scrollTop = top;
+      animating[key] = false;
+      rafId[key] = 0;
+    }
+    function tick(now) {
+      if (done || animToken[key] !== token) return;
+      var p = Math.max(0, Math.min(1, (now - t0) / duration));
+      var eased = 1 - Math.pow(1 - p, 3);
+      list.scrollTop = start + delta * eased;
+      if (p < 1) rafId[key] = requestAnimationFrame(tick);
+      else finish();
+    }
+    rafId[key] = requestAnimationFrame(tick);
+    // 帧调度异常或页面节流时，兜底落到目标项。
+    animTimer[key] = setTimeout(finish, duration + 80);
+  }
+  function stopAnimation(key) {
+    animToken[key] = (animToken[key] || 0) + 1;
+    animating[key] = false;
+    if (rafId[key]) { cancelAnimationFrame(rafId[key]); rafId[key] = 0; }
+    clearTimeout(animTimer[key]);
+  }
+
   function renderCol(key) {
     var list = colLists[key];
     var values = colValues(key);
     var cur = currentVal(key);
-    if (values.indexOf(cur) < 0) { cur = values[0]; setVal(key, cur); }
+    // 年月切换后日期越界：收敛到该月最后一天，而不是跳回 1 日。
+    if (values.indexOf(cur) < 0) {
+      cur = (key === 'd') ? values[values.length - 1] : values[0];
+      setVal(key, cur);
+    }
     list.innerHTML = '';
     values.forEach(function (v) {
-      var opt = el('div', 'p17-opt' + (v === cur ? ' active' : ''), String(v));
+      var opt = el('div', 'p17-opt' + (v === cur ? ' active' : ''), displayVal(key, v));
       opt.setAttribute('data-v', v);
       list.appendChild(opt);
     });
     var idx = values.indexOf(cur);
+    targets[key] = idx;
+    stopAnimation(key);
     silent = true;
     list.scrollTop = idx * ITEM_H;
     silent = false;
   }
   function renderAll() { COLS.forEach(function (c) { renderCol(c.key); }); }
 
+  function syncFromScroll(key, list) {
+    var values = colValues(key);
+    var idx = Math.max(0, Math.min(values.length - 1, Math.round(list.scrollTop / ITEM_H)));
+    targets[key] = idx;
+    var v = values[idx];
+    if (v === currentVal(key)) return;
+    setVal(key, v);
+    markActive(key);
+    syncDependents(key);
+  }
+
+  // 年 / 月变化后重算日列；农历年变化还要重算月列（闰月随年份变化）；时选“未知”后分列同步为未知。
+  function syncDependents(key) {
+    if (key === 'y' && state.cal === 'lunar') renderCol('m');
+    if (key === 'y' || key === 'm') renderCol('d');
+    if (key === 'h') renderCol('mi');
+  }
+
   function bindCol(key, list) {
-    // 滚轮：每个滚动事件只走一项，避免惯性一次跳两项；点击选项直达定位。
-    list.addEventListener('wheel', function (ev) {
-      ev.preventDefault();
+    var wheelAcc = 0;
+
+    function step(dir) {
       var values = colValues(key);
-      var idx = values.indexOf(currentVal(key));
-      if (idx < 0) idx = 0;
-      var dir = ev.deltaY > 0 ? 1 : -1;
-      var n = Math.max(0, Math.min(values.length - 1, idx + dir));
-      if (n === idx) return;
+      var base = typeof targets[key] === 'number' ? targets[key] : values.indexOf(currentVal(key));
+      if (base < 0 || base > values.length - 1) base = 0;
+      var n = Math.max(0, Math.min(values.length - 1, base + dir));
+      if (n === base) return;
       setVal(key, values[n]);
       markActive(key);
-      silent = true; list.scrollTop = n * ITEM_H; silent = false;
-      if (key === 'y' || key === 'm') renderCol('d');
+      syncDependents(key);
+      animateTo(key, n);
+    }
+
+    // 滚轮：按累计滚动量走格，鼠标一格一项，触控板小步累积，避免一次跳多项。
+    list.addEventListener('wheel', function (ev) {
+      if (ev.ctrlKey) return;
+      ev.preventDefault();
+      wheelAcc += ev.deltaY;
+      var TH = 40;
+      if (Math.abs(wheelAcc) < TH) return;
+      var dir = wheelAcc > 0 ? 1 : -1;
+      wheelAcc = 0;
+      step(dir);
     }, { passive: false });
+
+    // 点击选项：选中并滚动到中间高亮带。
     list.addEventListener('click', function (ev) {
       var opt = ev.target.closest('.p17-opt'); if (!opt) return;
-      var v = Number(opt.getAttribute('data-v'));
+      var raw = opt.getAttribute('data-v');
+      var v = raw === 'unknown' ? 'unknown' : Number(raw);
       var values = colValues(key);
-      if (values.indexOf(v) < 0) return;
-      setVal(key, v);
       var idx = values.indexOf(v);
-      silent = true; list.scrollTop = idx * ITEM_H; silent = false;
+      if (idx < 0) return;
+      setVal(key, v);
       markActive(key);
-      if (key === 'y' || key === 'm') renderCol('d');
+      syncDependents(key);
+      animateTo(key, idx);
+    });
+
+    // 用户拖动时立即接管，停止后按最终位置回写选中态。
+    list.addEventListener('pointerdown', function () { stopAnimation(key); });
+    list.addEventListener('touchstart', function () { stopAnimation(key); }, { passive: true });
+    list.addEventListener('scroll', function () {
+      if (silent || animating[key]) return;
+      clearTimeout(scrollTimer[key]);
+      scrollTimer[key] = setTimeout(function () {
+        if (animating[key] || silent) return;
+        syncFromScroll(key, list);
+      }, 90);
     });
   }
   function markActive(key) {
-    var list = colLists[key], values = colValues(key), cur = currentVal(key);
+    var list = colLists[key], cur = currentVal(key);
     [...list.children].forEach(function (o) {
-      o.classList.toggle('active', Number(o.getAttribute('data-v')) === cur);
+      var raw = o.getAttribute('data-v');
+      var v = raw === 'unknown' ? 'unknown' : Number(raw);
+      o.classList.toggle('active', v === cur);
     });
   }
   COLS.forEach(function (c) { bindCol(c.key, colLists[c.key]); });
@@ -234,8 +405,14 @@
   });
 
   // ---- 打开 / 关闭 ----
+  var labelCal = 'solar';
   function timeLabel(y, m, d, h, mi) {
-    return y + '年' + pad2(m) + '月' + pad2(d) + '日 ' + pad2(h) + ':' + pad2(mi);
+    var timeText = (h == null) ? '时辰未知' : (pad2(h) + ':' + (mi == null ? '未知' : pad2(mi)));
+    if (labelCal === 'lunar') {
+      var l = solarToLunar(y, m, d);
+      if (l) return '农历 ' + l.y + '年' + lunarMonthName(l.m) + lunarDayName(l.d) + ' ' + timeText;
+    }
+    return y + '年' + pad2(m) + '月' + pad2(d) + '日 ' + timeText;
   }
   function refreshLabel() {
     var c = readControls();
@@ -248,9 +425,10 @@
     if (ln3) { state.ly = ln3.y; state.lm = ln3.m; state.ld = ln3.d; }
     state.cal = 'solar';
     tabSolar.classList.add('active'); tabLunar.classList.remove('active');
-    renderAll();
+    // 先显示弹窗再渲染，确保列表已有布局高度，scrollTop 才能正确定位。
     modal.hidden = false;
     document.body.classList.add('p17-locked');
+    renderAll();
   }
   function closeModal() {
     modal.hidden = true;
@@ -268,6 +446,7 @@
     } else {
       sy = state.y; sm = state.m; sd = state.d;
     }
+    labelCal = state.cal;
     writeControls(sy, sm, sd, state.h, state.mi);
     refreshLabel();
     closeModal();

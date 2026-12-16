@@ -13,6 +13,12 @@ html.dark {
   --gold: #d4a843;
   --gold2: #c9a84c;
   --blue: #4a9eff;
+  /* 补全与 :root 对齐的浅色令牌暗色映射，使走变量的组件自动跟随 */
+  --panel: var(--card);
+  --panel2: var(--card2);
+  --paper: var(--bg);
+  --muted: var(--text2);
+  --line-strong: var(--line2);
   color-scheme: dark;
 }
 
@@ -141,3 +147,124 @@ html.dark .theme-toggle {
   font-size: 13px;
   margin-left: 8px;
 }
+
+/* P3 岁运联动：关系总览与时间摘要的暗色适配 */
+html.dark .relation-overview {
+  border-color: var(--line) !important;
+  background: linear-gradient(135deg, var(--card2), var(--card)) !important;
+}
+html.dark .results {
+  background: var(--card) !important;
+  border-color: var(--line) !important;
+}
+html.dark .relation-overview-item {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+html.dark .relation-overview-item strong {
+  background: rgba(212, 168, 67, .16);
+  color: var(--gold);
+}
+html.dark .relation-overview-item:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--card2);
+}
+html.dark .relation-category-heading { border-bottom-color: var(--line); }
+html.dark .relation-category-heading h4 { color: var(--gold); }
+html.dark .relation-count {
+  background: rgba(212, 168, 67, .16);
+  color: var(--gold);
+}
+html.dark .annual-relations .chip {
+  border-color: var(--line2);
+  background: var(--card2);
+  color: var(--text);
+}
+html.dark .selected-time-context h3 { color: var(--gold); }
+
+/* P3 岁运联动：暗色下浅底卡片/提示条的替代底色 */
+html.dark .pillar-relation-category {
+  border-color: var(--line);
+  background: var(--card2);
+}
+html.dark .relation-stage-note {
+  border-left-color: var(--gold);
+  background: rgba(212, 168, 67, .10);
+  color: var(--text);
+}
+html.dark .data-card h3,
+html.dark .relation-group-card h4 { color: var(--text); }
+
+/* P3 岁运联动：标签页内浅底组件在暗色下的标题与说明 */
+html.dark #tab-content h3.subhead,
+html.dark .subhead { color: var(--gold); }
+html.dark .annual-card h3,
+html.dark .luck-card-top h3,
+html.dark .luck-item h3,
+html.dark .luck-trend-heading h3,
+html.dark .tai-sui-head h3 { color: var(--text); }
+html.dark .tab-guide-text { color: var(--text2); }
+html.dark .module-heading { border-bottom-color: var(--line); }
+
+/* ===== 旺衰喜忌面板（fy-final）暗色覆盖 ===== */
+html.dark .fy-final { background: var(--card) !important; border-color: var(--line) !important; color: var(--text) !important; }
+html.dark .fy-final-heading { border-bottom-color: var(--line); }
+html.dark .fy-final-heading>div>span { color: var(--gold); }
+html.dark .fy-final-heading h3 { color: var(--text); }
+html.dark .fy-final-heading p { color: var(--text2); }
+html.dark .fy-final-anchor { background: var(--card2); border-bottom-color: var(--line); }
+html.dark .fy-final-day strong, html.dark .fy-final-month strong { color: var(--text); }
+html.dark .fy-final-day small, html.dark .fy-final-month small { color: var(--text2); }
+html.dark .fy-final-day em, html.dark .fy-final-month em { color: var(--gold); }
+html.dark .fy-final-section { border-top-color: var(--line); }
+html.dark .fy-final-section-title { color: var(--text); }
+html.dark .fy-final-section-title small { color: var(--text2); }
+html.dark .fy-final-bar { background: var(--line2); }
+html.dark .fy-final-row { background: var(--card2); border-color: var(--line); }
+html.dark .fy-final-element { color: var(--text); }
+html.dark .fy-final-arrow { color: var(--text2); }
+html.dark .fy-final-god { color: var(--text); }
+html.dark .fy-final-god small { color: var(--text2); }
+html.dark .fy-final-camp.help { background: rgba(76,175,80,.16); color: #81c784; }
+html.dark .fy-final-camp.drain { background: rgba(239,83,80,.16); color: #ef9a9a; }
+html.dark .fy-final-badge.good { background: rgba(76,175,80,.16); color: #81c784; border-color: rgba(120,200,140,.35); }
+html.dark .fy-final-badge.bad { background: rgba(239,83,80,.16); color: #ef9a9a; border-color: rgba(239,120,110,.35); }
+html.dark .fy-final-insight { background: rgba(212,168,67,.10); border-left-color: var(--gold); color: var(--text); }
+html.dark .fy-final-god-card.use { background: rgba(76,175,80,.14); border-color: rgba(120,200,140,.35); color: #81c784; }
+html.dark .fy-final-god-card.taboo { background: rgba(239,83,80,.14); border-color: rgba(239,120,110,.35); color: #ef9a9a; }
+html.dark .fy-final-god-card.xi { background: rgba(74,158,255,.14); border-color: rgba(100,170,255,.35); color: #90caf9; }
+html.dark .fy-final-god-card.idle { background: rgba(150,160,170,.14); border-color: rgba(150,160,170,.3); color: #b0b8c4; }
+html.dark .fy-final-god-card.idle>strong { color: var(--text); }
+html.dark .fy-final-advice { background: var(--card2); border-color: var(--line); }
+html.dark .fy-final-advice>div>strong { color: var(--gold); }
+html.dark .fy-final-advice p { color: var(--text); }
+html.dark .fy-final-advice>small, html.dark .fy-final-advice footer { color: var(--text2); }
+html.dark .fy-final-detail { background: var(--card2); border-color: var(--line); }
+html.dark .fy-final-detail>summary { color: var(--text); }
+html.dark .fy-final-detail>summary small { color: var(--text2); }
+html.dark .fy-final-brk-head { color: var(--text2); }
+html.dark .fy-final-brk-row { border-top-color: var(--line); }
+html.dark .fy-final-brk-kind { color: var(--text2); }
+html.dark .fy-final-brk-god, html.dark .fy-final-brk-w { color: var(--text); }
+html.dark .fy-final-brk-w em { color: var(--gold); }
+html.dark .fy-final-element.el-木 { color: #4caf50; }
+html.dark .fy-final-element.el-火 { color: #ef5350; }
+html.dark .fy-final-element.el-土 { color: #bcaaa4; }
+html.dark .fy-final-element.el-金 { color: #ffd54f; }
+html.dark .fy-final-element.el-水 { color: #42a5f5; }
+/* 整柱条兜底（节点底色走 --card2，已随变量映射） */
+html.dark .sy-rel-pair { background: var(--card2); border-color: var(--line); }
+
+/* 十神 × 宫位矩阵、组合成员、流年卡片硬编码浅底兜底 */
+html.dark .ten-god-matrix { background: var(--card); border-color: var(--line); }
+html.dark .tg-row { background: var(--card2); border-color: var(--line); }
+html.dark .tg-card h3 { color: var(--text); }
+html.dark .relation-group-member { background: var(--card2); border-color: var(--line); }
+html.dark .relation-group-member>strong { color: var(--gold); }
+html.dark .annual-card.timeline-pick { background: var(--card); border-color: var(--line); color: var(--text); }
+html.dark .annual-card.timeline-pick:hover { background: var(--card2); border-color: var(--gold); }
+html.dark .annual-card.timeline-pick.annual-selected { background: var(--card2); }
+html.dark .chip { background: var(--card2); border-color: var(--line2); color: var(--text2); }
+html.dark .element-card { background: var(--card); border-color: var(--line); }
+html.dark .element-count { color: var(--text); }

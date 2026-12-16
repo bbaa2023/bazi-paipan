@@ -7,11 +7,21 @@
   const pillarsBox = $('#pillars');
   const content = $('#tab-content');
   let lastBirth = null, lastChart = null, lastLuck = null, lastFavorable = null, activeTab = 'overview';
-  // P2 时间轴选择状态：默认在排盘完成后定位到当前大运与当前流年。
-  let selectedLuckIndex = null, selectedAnnualYear = null;
+  // P2 时间轴选择状态：默认在排盘完成后定位到当前大运、当前流年与第一步流月。
+  // 大运 / 流年 / 流月共用同一份状态，所有视图（细盘、标签页、关系）只从这里读取。
+  let selectedLuckIndex = null, selectedAnnualYear = null, selectedMonthOrdinal = 1;
+  // 流月默认不进入原盘对比（对照问真八字口径）：细盘默认只有大运、流年两列岁运；
+  // 流月在下方「流月」轨道中始终完整列出，只有用户主动点选某一节月后，才把流月列加入细盘与关系对照。
+  // 切换大运 / 流年 / 重新排盘都会自动退回未纳入状态，避免旧年份的节月继续参与对比。
+  let monthIncluded = false;
   const elementFor = {'甲':'木','乙':'木','寅':'木','卯':'木','丙':'火','丁':'火','巳':'火','午':'火','戊':'土','己':'土','辰':'土','戌':'土','丑':'土','未':'土','庚':'金','辛':'金','申':'金','酉':'金','壬':'水','癸':'水','子':'水','亥':'水'};
   const elementClass = (text) => 'el-' + (elementFor[text] || '土');
   const safe = (s) => String(s ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // 干支逐字着色：天干、地支各自按五行上色。
+  const gzHtml = (value) => String(value == null ? '' : value).split('').map(ch => {
+    const element = elementFor[ch];
+    return element ? '<span class="gz-el-' + element + '">' + safe(ch) + '</span>' : safe(ch);
+  }).join('');
   // 简单吉凶归向：按《渊海子平》合冲刑害的基础规则，只给三档倾向，不作具体应事断语。
   // 合（天干五合、六合）主和顺为“吉顺”；半三合力弱为“偏吉”；冲、害、刑主不和为“多阻”；自刑偏内耗为“自阻”。
   const relationOmen=(x)=>{
@@ -24,6 +34,7 @@
       '六害':['bad','多阻'],
       '相刑':['bad','多阻'],
       '自刑':['flat','自阻'],
+      '六破':['bad','多阻'],
       '半三合':['flat','偏吉']
     };
     const hit=omenMap[type];
@@ -76,7 +87,406 @@
       let profile=null;try{profile=engine.yearProfile(y);}catch(_){}
       return '<option value="'+safe(y)+'" '+(Number(y)===Number(selectedAnnualYear)?'selected':'')+'>'+safe(y)+' · '+safe(profile?.ganzhi||'干支资料不可用')+'</option>';
     }).join('')+'</select></label>':'';
-    return '<div class="timeline-controls">'+luckSelect+annualSelect+'</div>';
+    const months=Array.isArray(options.months)?options.months:[];
+    const monthSelect=options.month&&months.length?'<label class="timeline-select-label">参与关系的流月<select data-select-month><option value="" '+(monthIncluded?'':'selected')+'>不参与对比</option>'+months.map(item=>'<option value="'+safe(item.ordinal)+'" '+(monthIncluded&&Number(item.ordinal)===Number(selectedMonthOrdinal)?'selected':'')+'>第'+safe(item.ordinal)+'节月 · '+safe(item.ganzhi||'—')+'（'+safe(item.jie||'节令未知')+'）</option>').join('')+'</select></label>':'';
+    return '<div class="timeline-controls">'+luckSelect+annualSelect+monthSelect+'</div>';
+  }
+  // ---- 岁运时间轴：唯一的读取与选择入口 ----
+  // 大运 / 流年 / 流月的选择状态只在 app.js 内维护；外部脚本通过 window.BaziApp 读取，
+  // 避免 layout-p13 / layout-p14 等装饰脚本各自读表单、重算命盘造成前后不一致。
+  function getSelectedAnnualProfile() {
+    const engine=window.BaziEngine||{};
+    const year=selectedAnnualYear==null||selectedAnnualYear===''?NaN:Number(selectedAnnualYear);
+    if(!Number.isInteger(year)||typeof engine.yearProfile!=='function') return null;
+    try {
+      const profile=engine.yearProfile(year);
+      return profile&&profile.ganzhi?profile:null;
+    } catch (_) { return null; }
+  }
+  function getSelectedMonthItem() {
+    const profile=getSelectedAnnualProfile();
+    const months=profile&&Array.isArray(profile.months)?profile.months:[];
+    return months.find(item=>Number(item.ordinal)===Number(selectedMonthOrdinal))||null;
+  }
+  // 参与对比的流月：默认关闭。所有“是否出现流月”的视图都必须读这里，
+  // 不要直接调用 getSelectedMonthItem()，否则流月又会默认回到原盘。
+  function getActiveMonthItem() {
+    return monthIncluded?getSelectedMonthItem():null;
+  }
+  // ---- 岁运细盘的作用关系（刑冲合害破与合局参考）----
+  // 只整理引擎 stemRelation / branchRelations / BRANCH_BREAK / BRANCH_TRINE / BRANCH_MEETING / PUNISH_GROUPS
+  // 已收录的结构关系；不判断合化是否成立、不比较力量、不转成吉凶结论。
+  const relationFamily=(type)=>({
+    '天干五合':'合','六合':'合','半三合':'合','拱合':'合','三合':'合',
+    '三会':'会',
+    '天干相冲':'冲','六冲':'冲',
+    '六害':'害',
+    '相刑':'刑','自刑':'刑','三刑':'刑',
+    '六破':'破',
+    '伏吟':'伏'
+  }[type]||'');
+  function relationStage(a,b) {
+    const an=a.id.indexOf('natal-')===0,bn=b.id.indexOf('natal-')===0;
+    const la=a.id==='luck-selected',lb=b.id==='luck-selected';
+    const aa=a.id==='annual-selected',ab=b.id==='annual-selected';
+    const ma=a.id==='month-selected',mb=b.id==='month-selected';
+    if(an&&bn) return {key:'natal-internal',label:'原局四柱',order:0};
+    if((an&&lb)||(bn&&la))return {key:'natal-luck',label:'本命 × 大运',order:1};
+    if((an&&ab)||(bn&&aa))return {key:'natal-annual',label:'本命 × 流年',order:2};
+    if((la&&ab)||(lb&&aa))return {key:'luck-annual',label:'大运 × 流年',order:3};
+    if((an&&mb)||(bn&&ma))return {key:'natal-month',label:'本命 × 流月',order:4};
+    if((la&&mb)||(lb&&ma))return {key:'luck-month',label:'大运 × 流月',order:5};
+    if((aa&&mb)||(ab&&ma))return {key:'annual-month',label:'流年 × 流月',order:6};
+    return null;
+  }
+  function buildTimelineRelations() {
+    const empty={ready:false,pairGroups:[],combos:[],counts:{合:0,会:0,冲:0,刑:0,害:0,破:0,伏:0},total:0,hasMonth:false};
+    const engine=window.BaziEngine||{};
+    const ready=!!(lastChart&&lastChart.pillars&&!results.hidden);
+    if(!ready||typeof engine.stemRelation!=='function'||typeof engine.branchRelations!=='function') return empty;
+    const participants=[];
+    [['year','年柱'],['month','月柱'],['day','日柱'],['time','时柱']]
+      .filter(([key])=>key!=='time'||!(lastBirth&&lastBirth.unknownTime))
+      .forEach(([key,label])=>{
+        const pillar=lastChart.pillars&&lastChart.pillars[key];
+        if(pillar&&pillar.ganzhi&&pillar.ganzhi.length>=2) participants.push({id:'natal-'+key,layer:'本命',label,gz:pillar.ganzhi,key,isNatal:true});
+      });
+    const luck=getSelectedLuckPillar();
+    if(luck&&luck.ganzhi&&luck.ganzhi.length>=2) participants.push({id:'luck-selected',layer:'大运',label:'第'+luck.index+'步大运',gz:luck.ganzhi,index:luck.index});
+    const annual=getSelectedAnnualProfile();
+    if(annual&&annual.ganzhi&&annual.ganzhi.length>=2) participants.push({id:'annual-selected',layer:'流年',label:String(annual.year||selectedAnnualYear||'')+'年',gz:annual.ganzhi,year:annual.year||selectedAnnualYear});
+    const month=getActiveMonthItem();
+    if(month&&month.ganzhi&&month.ganzhi.length>=2) participants.push({id:'month-selected',layer:'流月',label:'第'+month.ordinal+'节月',gz:month.ganzhi,ordinal:month.ordinal});
+    if(participants.length<2) return empty;
+    // 单柱内部干支关系：盖头＝干克支，截脚＝支克干；只标注根由，不据此断吉凶。
+    const WUXING_KE = {'木':'土','土':'水','水':'火','火':'金','金':'木'};
+    participants.forEach(p=>{
+      const g=p.gz.charAt(0), b=p.gz.charAt(1), ge=elementFor[g], be=elementFor[b];
+      p.innerRel=[];
+      if(WUXING_KE[ge]===be) p.innerRel.push({type:'盖头',detail:'干克支',family:'盖'});
+      if(WUXING_KE[be]===ge) p.innerRel.push({type:'截脚',detail:'支克干',family:'截'});
+    });
+    const branchSet=[...new Set(participants.map(p=>p.gz.charAt(1)))];
+    // 三支齐备的组合：同一组三合不再逐对重复标半三合。
+    const fullTrines=(Array.isArray(engine.BRANCH_TRINE)?engine.BRANCH_TRINE:[])
+      .filter(g=>Array.isArray(g.branches)&&g.branches.length===3&&g.branches.every(branch=>branchSet.includes(branch)));
+    const combos=[];
+    fullTrines.forEach(g=>combos.push({type:'三合',detail:'三支齐备',element:g.element||'',members:g.branches.slice(),family:'合'}));
+    (Array.isArray(engine.BRANCH_MEETING)?engine.BRANCH_MEETING:[]).forEach(g=>{
+      if(!Array.isArray(g.branches)||g.branches.length!==3) return;
+      if(g.branches.every(branch=>branchSet.includes(branch))) combos.push({type:'三会',detail:(g.dirCn?g.dirCn+' · ':'')+'三支齐备',element:g.element||'',members:g.branches.slice(),family:'会'});
+    });
+    (Array.isArray(engine.PUNISH_GROUPS)?engine.PUNISH_GROUPS:[]).forEach(g=>{
+      if(!Array.isArray(g.branches)||g.branches.length!==3) return;
+      if(g.branches.every(branch=>branchSet.includes(branch))) combos.push({type:'三刑',detail:g.kind||'三支齐备',element:'',members:g.branches.slice(),family:'刑'});
+    });
+    const makeHit=(x,layer,a,b)=>{
+      let type=String(x.type||'');
+      let element=x.element||'';
+      // 三合缺中神时按拱合标注，和「干支关系」页保持同一口径。
+      if(type==='半三合'&&Array.isArray(engine.BRANCH_TRINE)){
+        const group=engine.BRANCH_TRINE.find(g=>Array.isArray(g.branches)&&g.branches.includes(a.gz.charAt(1))&&g.branches.includes(b.gz.charAt(1)));
+        if(group&&group.branches[1]!==a.gz.charAt(1)&&group.branches[1]!==b.gz.charAt(1)){type='拱合';element=group.element||element;}
+      }
+      return {layer,type,detail:String(x.kind||''),element,family:relationFamily(type)};
+    };
+    const groups=new Map();
+    for(let i=0;i<participants.length;i++) for(let j=i+1;j<participants.length;j++){
+      const a=participants[i],b=participants[j];
+      const stage=relationStage(a,b);
+      if(!stage) continue;
+      let stems=[],branches=[];
+      try { stems=engine.stemRelation(a.gz.charAt(0),b.gz.charAt(0))||[]; } catch (_) {}
+      try { branches=engine.branchRelations(a.gz.charAt(1),b.gz.charAt(1))||[]; } catch (_) {}
+      // 六破在引擎独立表中，branchRelations 不含；此处补入展示，不改动排盘引擎。
+      if(engine.BRANCH_BREAK&&engine.BRANCH_BREAK[a.gz.charAt(1)]===b.gz.charAt(1)&&!branches.some(x=>x.type==='六破')) branches.push({type:'六破',typeEn:'six break'});
+      const hits=[];
+      stems.forEach(x=>hits.push(makeHit(x,'天干',a,b)));
+      branches.forEach(x=>{
+        if(x.type==='半三合'&&fullTrines.some(g=>g.branches.includes(a.gz.charAt(1))&&g.branches.includes(b.gz.charAt(1)))) return;
+        hits.push(makeHit(x,'地支',a,b));
+      });
+      // 整柱关系：伏吟＝两柱干支全同；反吟＝天干相冲且地支六冲（天克地冲）。
+      const stemClash = stems.some(x=>x.type==='天干相冲');
+      const branchClash = branches.some(x=>x.type==='六冲');
+      if(a.gz===b.gz) hits.push({layer:'整柱',type:'伏吟',detail:'干支相同',element:'',family:'伏'});
+      if(stemClash&&branchClash) hits.push({layer:'整柱',type:'反吟',detail:'天克地冲',element:'',family:'冲'});
+      if(!hits.length) continue;
+      if(!groups.has(stage.key)) groups.set(stage.key,{key:stage.key,label:stage.label,order:stage.order,items:[]});
+      groups.get(stage.key).items.push({
+        a:{id:a.id,layer:a.layer,label:a.label,gz:a.gz,innerRel:a.innerRel||[]},
+        b:{id:b.id,layer:b.layer,label:b.label,gz:b.gz,innerRel:b.innerRel||[]},
+        hits
+      });
+    }
+    const counts={合:0,会:0,冲:0,刑:0,害:0,破:0,伏:0};
+    groups.forEach(group=>group.items.forEach(pair=>pair.hits.forEach(hit=>{if(counts[hit.family]!=null) counts[hit.family]++;})));
+    combos.forEach(combo=>{if(counts[combo.family]!=null) counts[combo.family]++;});
+    const pairGroups=[...groups.values()].sort((x,y)=>x.order-y.order);
+    return {
+      ready:true,
+      pairGroups,
+      combos,
+      counts,
+      // 汇总项数 = 两两关系命中数 + 三支组合数，与上方分项计数相加一致。
+      total:pairGroups.reduce((sum,group)=>sum+group.items.reduce((n,pair)=>n+pair.hits.length,0),0)+combos.length,
+      hasMonth:participants.some(p=>p.id==='month-selected')
+    };
+  }
+  // 选中大运时，流年范围取该步大运的十个年份；未指定大运时退回当前流年起的十年。
+  function getLuckYearRange() {
+    const luck=getSelectedLuckPillar();
+    const start=luck?Number(luck.startYear):NaN, end=luck?Number(luck.endYear):NaN;
+    if(Number.isInteger(start)&&Number.isInteger(end)&&end>=start) return {start,end};
+    const current=getCurrentAnnualInfo().year;
+    if(current==null) return null;
+    return {start:current,end:current+9};
+  }
+  function getAnnualYearList() {
+    const range=getLuckYearRange();
+    if(!range) return [];
+    const years=[];
+    for(let year=range.start;year<=range.end;year++) years.push(year);
+    return years;
+  }
+  function normalizeTimelineSelection() {
+    const pillars=Array.isArray(lastLuck&&lastLuck.pillars)?lastLuck.pillars:[];
+    if(selectedLuckIndex!=null&&!pillars.some(p=>Number(p.index)===Number(selectedLuckIndex))) selectedLuckIndex=null;
+    const range=getLuckYearRange();
+    if(range){
+      let year=selectedAnnualYear==null||selectedAnnualYear===''?NaN:Number(selectedAnnualYear);
+      if(!Number.isInteger(year)) year=getCurrentAnnualInfo().year??range.start;
+      if(year<range.start) year=range.start;
+      if(year>range.end) year=range.end;
+      selectedAnnualYear=year;
+    }
+    const profile=getSelectedAnnualProfile();
+    const months=profile&&Array.isArray(profile.months)?profile.months:[];
+    let ordinal=Number(selectedMonthOrdinal);
+    if(!Number.isInteger(ordinal)||ordinal<1) ordinal=1;
+    if(months.length&&ordinal>months.length) ordinal=months.length;
+    selectedMonthOrdinal=ordinal;
+  }
+  function hiddenGansOf(branch) {
+    const engine=window.BaziEngine||{};
+    if(!branch||typeof engine.branchProfile!=='function') return [];
+    try {
+      const profile=engine.branchProfile(branch);
+      if(!profile||!Array.isArray(profile.hidden)) return [];
+      return profile.hidden.map(item=>typeof item==='string'?item:item&&item.gan).filter(Boolean);
+    } catch (_) { return []; }
+  }
+  function nayinOfGz(gz) {
+    const engine=window.BaziEngine||{};
+    if(!gz||typeof engine.nayinOf!=='function') return '—';
+    try {
+      const result=engine.nayinOf(gz);
+      return result&&(result.cn||typeof result==='string')?result.cn||result:'—';
+    } catch (_) { return '—'; }
+  }
+  function tenGodOfStem(stem) {
+    const engine=window.BaziEngine||{};
+    const dayMaster=lastChart&&lastChart.meta&&lastChart.meta.dayMaster||lastChart&&lastChart.pillars&&lastChart.pillars.day&&lastChart.pillars.day.ganzhi&&lastChart.pillars.day.ganzhi.charAt(0);
+    if(!dayMaster||!stem||typeof engine.tenGodOf!=='function') return '—';
+    try { return engine.tenGodOf(dayMaster,stem)||'—'; } catch (_) { return '—'; }
+  }
+  function timelineColumn(kind,label,gz,options) {
+    const opts=options||{};
+    const text=String(gz||'');
+    return {
+      kind,label,
+      stem:text.charAt(0)||'',
+      branch:text.charAt(1)||'',
+      god:opts.god||'—',
+      hidden:Array.isArray(opts.hidden)?opts.hidden:[],
+      nayin:opts.nayin||'—',
+      meta:opts.meta||'',
+      isCurrent:!!opts.isCurrent
+    };
+  }
+  function getAppState() {
+    return {
+      ready:!!(lastChart&&lastChart.pillars&&!results.hidden),
+      birth:lastBirth,
+      chart:lastChart,
+      luck:lastLuck,
+      favorable:lastFavorable,
+      selection:{luckIndex:selectedLuckIndex,annualYear:selectedAnnualYear,monthOrdinal:selectedMonthOrdinal},
+      currentAnnualYear:getCurrentAnnualInfo().year
+    };
+  }
+  function getTimelineSnapshot() {
+    normalizeTimelineSelection();
+    const engine=window.BaziEngine||{};
+    const ready=!!(lastChart&&lastChart.pillars&&!results.hidden);
+    const currentAnnualYear=getCurrentAnnualInfo().year;
+    const dayMaster=lastChart&&lastChart.meta&&lastChart.meta.dayMaster||'—';
+    const selectedLuck=getSelectedLuckPillar();
+    const annualProfile=getSelectedAnnualProfile();
+    const monthItem=getActiveMonthItem();
+    const birthZodiac=(()=>{
+      const yearPillar=lastChart&&lastChart.pillars&&lastChart.pillars.year;
+      if(!yearPillar||!yearPillar.ganzhi||typeof engine.branchProfile!=='function') return '—';
+      try { const profile=engine.branchProfile(yearPillar.ganzhi.charAt(1)); return profile&&profile.animalCn||'—'; } catch (_) { return '—'; }
+    })();
+    const natal=[];
+    [['year','年柱','祖上宫'],['month','月柱','父母事业宫'],['day','日柱','自身'],['time','时柱','子女宫']]
+      .filter(([key])=>key!=='time'||!(lastBirth&&lastBirth.unknownTime))
+      .forEach(([key,label,palace])=>{
+        const pillar=lastChart&&lastChart.pillars&&lastChart.pillars[key];
+        if(!pillar||!pillar.ganzhi) return;
+        natal.push(timelineColumn('natal',label,pillar.ganzhi,{
+          god:pillar.shiShenGan||(key==='day'?'日主':''),
+          hidden:pillar.hideGan,
+          nayin:pillar.naYin,
+          meta:palace
+        }));
+      });
+    const luckColumn=selectedLuck&&selectedLuck.ganzhi
+      ? timelineColumn('luck','大运',selectedLuck.ganzhi,{
+          god:selectedLuck.stemTenGod&&selectedLuck.stemTenGod.god||tenGodOfStem(selectedLuck.ganzhi.charAt(0)),
+          hidden:selectedLuck.hideGan,
+          nayin:selectedLuck.naYin||nayinOfGz(selectedLuck.ganzhi),
+          meta:selectedLuck.yearLabel||'',
+          isCurrent:!!selectedLuck.isCurrent
+        })
+      : {kind:'luck',label:'大运',stem:'',branch:'',god:'—',hidden:[],nayin:'—',meta:'未选大运',isCurrent:false,empty:true};
+    const annualColumn=annualProfile
+      ? timelineColumn('annual','流年',annualProfile.ganzhi,{
+          god:tenGodOfStem(annualProfile.stem),
+          hidden:hiddenGansOf(annualProfile.branch),
+          nayin:annualProfile.nayin||nayinOfGz(annualProfile.ganzhi),
+          meta:String(annualProfile.year||selectedAnnualYear||''),
+          isCurrent:Number(annualProfile.year)===Number(currentAnnualYear)
+        })
+      : {kind:'annual',label:'流年',stem:'',branch:'',god:'—',hidden:[],nayin:'—',meta:'流年资料不可用',isCurrent:false,empty:true};
+    const monthColumn=monthItem&&monthItem.ganzhi
+      ? timelineColumn('month','流月',monthItem.ganzhi,{
+          god:tenGodOfStem(monthItem.stem),
+          hidden:hiddenGansOf(monthItem.branch),
+          nayin:nayinOfGz(monthItem.ganzhi),
+          meta:[monthItem.jie,monthItem.month?monthItem.month+'月建':''].filter(Boolean).join(' · ')
+        })
+      // 未主动纳入流月时返回 null，细盘不生成流月列（默认只有大运、流年两列岁运）。
+      : null;
+    const luckTrack=(Array.isArray(lastLuck&&lastLuck.pillars)?lastLuck.pillars:[]).map(p=>({
+      value:p.index,
+      ganzhi:p.ganzhi||'—',
+      meta:[p.yearLabel||'',p.startAgeSui!=null?'虚岁 '+p.startAgeSui+'–'+(p.endAgeSui??''):''].filter(Boolean).join(' · '),
+      isCurrent:!!p.isCurrent,
+      isSelected:Number(p.index)===Number(selectedLuckIndex)
+    }));
+    const annualTrack=getAnnualYearList().map(year=>{
+      let profile=null;try{profile=engine.yearProfile(year);}catch(_){}
+      return {
+        value:year,
+        ganzhi:profile&&profile.ganzhi||'—',
+        meta:String(year)+(profile&&profile.zodiacCn?' · '+profile.zodiacCn:''),
+        isCurrent:Number(year)===Number(currentAnnualYear),
+        isSelected:Number(year)===Number(selectedAnnualYear)
+      };
+    });
+    const monthTrack=(annualProfile&&Array.isArray(annualProfile.months)?annualProfile.months:[]).map(item=>({
+      value:item.ordinal,
+      ganzhi:item.ganzhi||'—',
+      meta:item.jie||'节令未知',
+      isCurrent:false,
+      isSelected:monthIncluded&&Number(item.ordinal)===Number(selectedMonthOrdinal)
+    }));
+    return {
+      ready,
+      birth:lastBirth?{...lastBirth}:null,
+      chart:lastChart,
+      luck:lastLuck,
+      favorable:lastFavorable,
+      dayMaster,
+      birthZodiac,
+      currentAnnualYear,
+      selection:{luckIndex:selectedLuckIndex,annualYear:selectedAnnualYear,monthOrdinal:selectedMonthOrdinal},
+      range:getLuckYearRange(),
+      selectedLuck:selectedLuck||null,
+      annualProfile:annualProfile||null,
+      monthItem:monthItem||null,
+      // 流月列只在 monthIncluded 为 true 时存在；filter(Boolean) 保证默认口径是「大运 + 流年 + 四柱」。
+      columns:[luckColumn,annualColumn,monthColumn].filter(Boolean).concat(natal),
+      natal,
+      tracks:{luck:luckTrack,annual:annualTrack,month:monthTrack},
+      // 岁运细盘下方的作用关系块：与表格、轨道读取同一份选择状态。
+      relations:buildTimelineRelations()
+    };
+  }
+  const timelineSubscribers=new Set();
+  function notifyTimeline() {
+    const snapshot=getTimelineSnapshot();
+    timelineSubscribers.forEach(callback=>{
+      try { callback(snapshot); } catch (error) { console.warn('岁运面板刷新失败：',error); }
+    });
+  }
+  function subscribeTimeline(callback) {
+    if(typeof callback!=='function') return ()=>{};
+    timelineSubscribers.add(callback);
+    try { callback(getTimelineSnapshot()); } catch (error) { console.warn('岁运面板初始化失败：',error); }
+    return ()=>timelineSubscribers.delete(callback);
+  }
+  function selectLuck(index) {
+    const pillars=Array.isArray(lastLuck&&lastLuck.pillars)?lastLuck.pillars:[];
+    let next=null;
+    if(index!==null&&index!==''&&index!==undefined){
+      const numeric=Number(index);
+      if(!pillars.some(p=>Number(p.index)===numeric)) return false;
+      next=numeric;
+    }
+    selectedLuckIndex=next;
+    const range=getLuckYearRange();
+    if(range){
+      const current=getCurrentAnnualInfo().year;
+      let year=current==null?range.start:current;
+      if(year<range.start) year=range.start;
+      if(year>range.end) year=range.end;
+      selectedAnnualYear=year;
+    }
+    selectedMonthOrdinal=1;
+    monthIncluded=false;
+    normalizeTimelineSelection();
+    renderTab();
+    notifyTimeline();
+    return true;
+  }
+  function selectAnnual(year) {
+    const numeric=Number(year);
+    if(!getAnnualYearList().includes(numeric)) return false;
+    selectedAnnualYear=numeric;
+    selectedMonthOrdinal=1;
+    monthIncluded=false;
+    normalizeTimelineSelection();
+    renderTab();
+    notifyTimeline();
+    return true;
+  }
+  // 主动点选流月才纳入原盘对比；再次点击同一节月等于退出，恢复默认细盘。
+  function selectMonth(ordinal) {
+    const profile=getSelectedAnnualProfile();
+    const months=profile&&Array.isArray(profile.months)?profile.months:[];
+    const numeric=Number(ordinal);
+    if(!months.some(item=>Number(item.ordinal)===numeric)) return false;
+    if(monthIncluded&&numeric===Number(selectedMonthOrdinal)){
+      monthIncluded=false;
+    }else{
+      selectedMonthOrdinal=numeric;
+      monthIncluded=true;
+    }
+    normalizeTimelineSelection();
+    renderTab();
+    notifyTimeline();
+    return true;
+  }
+  // 显式开关，供「不参与对比」选项与外部脚本调用。
+  function setMonthIncluded(on) {
+    monthIncluded=!!on;
+    normalizeTimelineSelection();
+    renderTab();
+    notifyTimeline();
+    return true;
   }
   function showError(message) { errorBox.textContent = message; errorBox.hidden = false; }
   function hideError() { errorBox.hidden = true; errorBox.textContent = ''; }
@@ -142,15 +552,24 @@
         const pos = idx === 0 ? '本气' : idx === 1 ? '中气' : '余气';
         return '<div class="hidden-stem-row '+elementColorClass(info.element)+'"><b class="hidden-stem-gan">'+safe(gan)+'</b><span class="hidden-stem-attr"><span class="polarity polarity-'+(info.polarity === '阳' ? 'yang' : info.polarity === '阴' ? 'yin' : 'unknown')+'">'+safe(info.polarity || '—')+'</span><span class="hidden-stem-element '+elementColorClass(info.element)+'">'+safe(info.element)+'</span></span><em class="hidden-stem-god">'+safe(god || '—')+'</em><small class="hidden-stem-pos">'+pos+'</small></div>';
       }).join('');
+      const nayinText = p.naYin || '—';
+      const nayinElement = ['木','火','土','金','水'].includes(nayinText.slice(-1)) ? nayinText.slice(-1) : '';
+      const nayinClass = nayinElement ? ' ' + elementColorClass(nayinElement) : '';
       return '<article id="pillar-'+key+'" class="pillar'+dayClass+'" style="animation-delay:'+i*65+'ms">'+
         '<div class="pillar-label">'+label+tombBadge+'</div><div class="pillar-palace">'+palace+'</div>'+
         '<div class="pillar-stem-god">'+safe(stemGod || '—')+'</div>'+
         '<div class="pillar-character '+elementColorClass(stemInfo.element)+'"><strong>'+safe(stem)+'</strong><div class="pillar-attrs">'+attrTag(stemInfo,'干')+'</div></div>'+
         '<div class="pillar-character '+elementColorClass(branchInfo.element)+'"><strong>'+safe(branch)+'</strong><div class="pillar-attrs">'+attrTag(branchInfo,'支')+'</div></div>'+
-        '<div class="pillar-hidden"><div class="pillar-hidden-group"><span class="pillar-hidden-title">藏干 · 十神</span><div class="hidden-stem-list">'+(hiddenHtml || '<span class="muted">—</span>')+'</div></div><div class="pillar-nayin"><span>纳音</span><b>'+safe(p.naYin || '—')+'</b></div><div class="pillar-shensha"><span>神煞</span><div class="pillar-shensha-list">'+(pillarShenshaHits.filter(hit=>String(hit.where||'').includes(shenshaWhere[key])).map(hit=>'<em>'+safe(hit.cn||hit.key||'神煞')+'</em>').join('')||'<small>—</small>')+'</div></div></div></article>';
+        '<div class="pillar-hidden"><div class="pillar-hidden-group"><span class="pillar-hidden-title">藏干 · 十神</span><div class="hidden-stem-list">'+(hiddenHtml || '<span class="muted">—</span>')+'</div></div><div class="pillar-nayin"><span>纳音</span><b class="pillar-nayin-value'+nayinClass+'">'+safe(nayinText)+'</b></div><div class="pillar-shensha"><span>神煞</span><div class="pillar-shensha-list">'+(pillarShenshaHits.filter(hit=>String(hit.where||'').includes(shenshaWhere[key])).map(hit=>'<em>'+safe(hit.cn||hit.key||'神煞')+'</em>').join('')||'<small>—</small>')+'</div></div></div></article>';
     }).join('');
     const dm = chart.meta?.dayMaster || chart.pillars?.day?.ganzhi?.charAt(0) || '—';
     $('#day-master').textContent = '日主 ' + dm + (chart.meta?.dayElement ? ' · ' + chart.meta.dayElement : '');
+    const chartName = $('#chart-name');
+    if (chartName) {
+      const name = String(lastBirth?.name || '').trim();
+      chartName.textContent = name ? '命主 · ' + name : '';
+      chartName.hidden = !name;
+    }
   }
   function renderOverview() {
     const data = lastChart?.fiveElements || {};
@@ -191,20 +610,35 @@
     const drainNames = drainElements.filter((e,i,arr) => arr.indexOf(e) === i && values[e] > 0);
     const deLing = monthElement === roles['印'] || monthElement === roles['比劫'];
 
-    let rootLabel = '无根';
-    let residualRoot = false;
+    // W-5 根气细化：本气根 / 余气根 / 墓库根，记录所在柱位；规则层只标注根类，不量化通根深浅。
+    const ROOT_GRAVE = {'木':'未','火':'戌','金':'丑','水':'辰','土':'辰'};
+    const ROOT_POS_CN = {year:'年',month:'月',day:'日',time:'时'};
+    const rootInfo = {ben:[], yu:[], grave:[]};
     for (const key of ['year','month','day','time']) {
       const pillar = lastChart.pillars?.[key];
       if (!pillar) continue;
+      const branch = String(pillar.ganzhi||'').charAt(1);
       const hidden = Array.isArray(pillar.hideGan) ? pillar.hideGan : [];
-      if (hidden[0] && elementFor[hidden[0]] === dayElement) { rootLabel = '有根'; break; }
-      if (hidden.slice(1).some(stem => elementFor[stem] === dayElement)) residualRoot = true;
+      if (hidden[0] && elementFor[hidden[0]] === dayElement) rootInfo.ben.push(key);
+      if (hidden.slice(1).some(stem => elementFor[stem] === dayElement)) rootInfo.yu.push(key);
+      if (branch && ROOT_GRAVE[dayElement] === branch) rootInfo.grave.push(key);
     }
-    if (rootLabel === '无根' && residualRoot) rootLabel = '有余气根';
+    const rootPosCn = k => ROOT_POS_CN[k] + '支';
+    let rootLabel, rootDetail;
+    if (rootInfo.ben.length) { rootLabel = '本气根'; rootDetail = '本气通根于 ' + rootInfo.ben.map(rootPosCn).join('、'); }
+    else if (rootInfo.yu.length) { rootLabel = '余气根'; rootDetail = '余气通根于 ' + rootInfo.yu.map(rootPosCn).join('、'); }
+    else if (rootInfo.grave.length) { rootLabel = '墓库根'; rootDetail = '墓库根在 ' + rootInfo.grave.map(rootPosCn).join('、'); }
+    else { rootLabel = '无根'; rootDetail = '四柱不见本气、余气或墓库通根'; }
     const deDi = rootLabel !== '无根';
 
     const favorable = Array.isArray(lastFavorable?.fuYang?.favorable) ? lastFavorable.fuYang.favorable : [];
+    const unfavorable = Array.isArray(lastFavorable?.fuYang?.unfavorable) ? lastFavorable.fuYang.unfavorable : [];
     const useElements = [...new Set(favorable.map(item => item?.element).filter(e => keys.includes(e)))];
+    const tabooElementsAll = [...new Set(unfavorable.map(item => item?.element).filter(e => keys.includes(e)))];
+    // W-4 喜忌分层：用神=首选（扶抑第一优先）；喜神=辅佐次席；忌神=仇忌方；闲神=用方与忌方之外的五行。仇神不单列。
+    const firstUse = useElements[0] || '';
+    const xiElements = useElements.slice(1);
+    const idleElements = keys.filter(e => !useElements.includes(e) && !tabooElementsAll.includes(e));
     const strengthMap = {strong:'偏强',weak:'偏弱',balanced:'中和'};
     const strength = strengthMap[lastFavorable?.score?.verdict] || '待判断';
     const sortedElements = keys.slice().sort((a,b) => values[b] - values[a]);
@@ -221,6 +655,27 @@
       return '<div class="fy-final-row"><span class="fy-final-element el-'+element+'"><b>'+element+'</b><small>'+pctText(values[element])+'</small></span><span class="fy-final-god">'+relation.god+'<small>'+action+'</small></span><span class="fy-final-camp '+relation.tone+'">'+relation.camp+' · '+relation.effect+'</span></div>';
     }).join('');
 
+    // —— W-2 逐字力量计分表（折叠细节区）：天干1 · 地支本气1 · 藏干0.5，月令×2；仅透明化计分口径，不据此单独断吉凶。 ——
+    const brk = Array.isArray(lastFavorable?.score?.breakdown) ? lastFavorable.score.breakdown : [];
+    const POS_LABEL = {year:'年柱',month:'月柱',day:'日柱',time:'时柱'};
+    const KIND_LABEL = {'stem':'天干','branch-main-qi':'地支本气','branch-hidden':'藏干余气'};
+    const brkRows = brk.map(it => {
+      const rel = relationOf(it.element);
+      const wNum = Number(it.weight) || 0;
+      return '<div class="fy-final-brk-row">'+
+        '<span class="fy-final-brk-pos">'+(POS_LABEL[it.pos]||it.pos)+'</span>'+
+        '<span class="fy-final-brk-char el-'+it.element+'">'+safe(it.char)+'</span>'+
+        '<span class="fy-final-brk-kind">'+(KIND_LABEL[it.kind]||it.kind)+'</span>'+
+        '<span class="fy-final-brk-god">'+rel.god+'</span>'+
+        '<span class="fy-final-brk-w">'+wNum.toFixed(1)+(it.monthBoosted?'<em>×2</em>':'')+'</span>'+
+        '</div>';
+    }).join('');
+    const breakdownHtml = brk.length
+      ? '<details class="fy-final-detail"><summary>逐字力量计分表 <small>天干1 · 本气1 · 藏干0.5，月令加权 ×2</small></summary>'+
+        '<div class="fy-final-brk-head"><span>柱位</span><span>字</span><span>类型</span><span>十神</span><span>分值</span></div>'+
+        '<div class="fy-final-brk">'+brkRows+'</div></details>'
+      : '';
+
     const drainRanked = drainNames.slice().sort((a,b) => values[b] - values[a]);
     const helpRanked = helpNames.slice().sort((a,b) => values[b] - values[a]);
     const pickTaboo = (pool) => {
@@ -236,6 +691,13 @@
     const tabooText = tabooElements.length ? tabooElements.join(' · ') : '暂无明显忌神';
     const useRoleText = useElements.length ? useElements.map(e => relationOf(e).god).join(' · ') : (strength === '偏弱' ? '印 · 比劫（阵营参考）' : '以当前分析结果为准');
     const tabooRoleText = tabooElements.length ? tabooElements.map(e => relationOf(e).god).join(' · ') : '当前未见突出项';
+    // W-4 四分层卡：用神（首选）/ 喜神（辅佐）/ 忌神（仇忌全方）/ 闲神（用忌之外）。
+    const xiText = xiElements.length ? xiElements.join(' · ') : '—';
+    const idleText = idleElements.length ? idleElements.join(' · ') : '—';
+    const tabooAllText = tabooElementsAll.length ? tabooElementsAll.join(' · ') : '暂无明显忌神';
+    const xiRoleText = xiElements.length ? xiElements.map(e => relationOf(e).god).join(' · ') : '辅佐用神';
+    const idleRoleText = idleElements.length ? idleElements.map(e => relationOf(e).god).join(' · ') : '不涉用忌';
+    const firstRoleText = firstUse ? relationOf(firstUse).god : '待确认';
 
     let basis = '目前尚无明确旺衰结论，以下阵营比例仅作五行关系参考。';
     if (strength === '偏弱') basis = (deLing ? '得令' : '失令') + '、' + (deDi ? '得地' : '失地') + '；虽有令根，但克泄耗占'+drainPct.toFixed(1)+'%、帮扶占'+helpPct.toFixed(1)+'%，克泄耗一方更重，故综合仍偏弱。';
@@ -299,10 +761,16 @@
       '<header class="fy-final-heading"><div><span>五行结构 · 旺衰喜忌</span><h3>日主旺衰 · 喜用神诊断</h3><p>子平扶抑 · 身弱喜印比帮身，身旺喜财官食伤泄耗</p></div></header>'+
       gejuHtml +
       '<div class="fy-final-anchor"><div class="fy-final-day"><small>日主</small><strong>'+safe(dayGan)+'</strong><em>'+safe(dayElement)+'</em></div><div class="fy-final-month"><small>月令</small><strong>'+safe(monthBranch||'—')+'</strong><em>'+safe(monthElement)+'</em></div><div class="fy-final-badges">'+badge(deLing?'得令':'失令',deLing)+badge(deDi?'得地':'失地',deDi)+badge(helpScore>drainScore?'得势':'失势',helpScore>drainScore)+'</div></div>'+
-      '<div class="fy-final-verdict"><div class="fy-final-verdict-main"><span>日主旺衰</span><strong>'+safe(strength)+'</strong></div><p>'+safe(basis)+'</p></div>'+
+      '<div class="fy-final-verdict"><div class="fy-final-verdict-main"><span>日主旺衰</span><strong>'+safe(strength)+'</strong></div><p>'+safe(basis)+'</p><p class="fy-final-root">根气：<b>'+safe(rootLabel)+'</b> · '+safe(rootDetail)+'</p></div>'+
       '<section class="fy-final-section"><div class="fy-final-section-title">力量对比 <small>五行阵营统计值</small></div><div class="fy-final-balance-labels"><strong class="help">帮扶 '+helpPct.toFixed(1)+'%</strong><strong class="drain">克泄耗 '+drainPct.toFixed(1)+'%</strong></div><div class="fy-final-bar"><i class="help" style="width:'+helpPct.toFixed(2)+'%"></i><i class="drain" style="width:'+drainPct.toFixed(2)+'%"></i></div><div class="fy-final-composition"><span class="help">帮扶：'+safe(helpNames.join(' · ')||'无')+'（'+safe([roles['印'],roles['比劫']].filter((e,i,arr)=>arr.indexOf(e)===i).map(e=>relationOf(e).god).join(' · '))+'）</span><span class="drain">克泄耗：'+safe(drainNames.join(' · ')||'无')+'（'+safe(drainNames.map(e=>relationOf(e).god).join(' · ')||'无')+'）</span></div></section>'+
       '<section class="fy-final-section"><div class="fy-final-section-title">五行 → 十神 → 阵营 <small>按五行点数由高到低</small></div><div class="fy-final-cause">'+causeRows+'</div><p class="fy-final-insight">'+safe(keyInsight)+'</p></section>'+
-      '<div class="fy-final-gods"><article class="fy-final-god-card use"><span>用神 · 扶身参考</span><strong>'+safe(useText||'待进一步确认')+'</strong><small>'+safe(useRoleText)+' · 宜补益</small></article><article class="fy-final-god-card taboo"><span>忌神参考 · 慎叠加</span><strong>'+safe(tabooText)+'</strong><small>'+safe(tabooRoleText)+' · 宜适度控制</small></article></div>'+
+      breakdownHtml+
+      '<div class="fy-final-gods four">'+
+        '<article class="fy-final-god-card use"><span>用神 · 首选</span><strong>'+safe(firstUse||'—')+'</strong><small>'+safe(firstRoleText)+' · 宜补益</small></article>'+
+        '<article class="fy-final-god-card xi"><span>喜神 · 辅佐</span><strong>'+safe(xiText)+'</strong><small>'+safe(xiRoleText)+'</small></article>'+
+        '<article class="fy-final-god-card taboo"><span>忌神 · 仇忌</span><strong>'+safe(tabooAllText)+'</strong><small>'+safe(tabooRoleText||'忌神全方 · 慎叠加')+'</small></article>'+
+        '<article class="fy-final-god-card idle"><span>闲神 · 中性</span><strong>'+safe(idleText)+'</strong><small>'+safe(idleRoleText)+'</small></article>'+
+      '</div>'+
       '<section class="fy-final-advice"><div><strong>行动建议</strong><p>'+safe(advice)+'</p></div><div class="fy-final-advice-meta"><small>调候参考：'+safe(climate)+'</small><footer>以上为传统流派规则推演，仅供文化研究参考，不作为人生决策依据。</footer></div></section>'+
       '</section>';
   }
@@ -333,7 +801,7 @@
       if(branch&&dayGan&&typeof engine.twelveStage==='function'){
         try{const result=engine.twelveStage(dayGan,branch);stage=result?.stage||'—';}catch(_){}
       }
-      return '<div class="data-card"><h3>'+label+' · '+safe(p.ganzhi||'—')+'</h3><p>天干十神：'+safe(p.shiShenGan||'—')+'</p><p>藏干：'+(Array.isArray(p.hideGan)?p.hideGan.map(x=>{let god='';try{if(dayGan&&typeof engine.tenGodOf==='function')god=engine.tenGodOf(dayGan,x)||'';}catch(_){}return '<span class="chip '+elementClass(x)+'">'+safe(x)+(god?' · '+safe(god):'')+'</span>';}).join(''):'—')+'</p><p>纳音：'+safe(p.naYin||'—')+'</p><p>十二长生（以日干为参照）：<span class="chip '+elementClass(dayGan||'')+'">'+safe(stage)+'</span></p></div>';
+      return '<div class="data-card"><h3>'+label+' · '+gzHtml(p.ganzhi)+'</h3><p>天干十神：'+safe(p.shiShenGan||'—')+'</p><p>藏干：'+(Array.isArray(p.hideGan)?p.hideGan.map(x=>{let god='';try{if(dayGan&&typeof engine.tenGodOf==='function')god=engine.tenGodOf(dayGan,x)||'';}catch(_){}return '<span class="chip '+elementClass(x)+'">'+safe(x)+(god?' · '+safe(god):'')+'</span>';}).join(''):'—')+'</p><p>纳音：'+safe(p.naYin||'—')+'</p><p>十二长生（以日干为参照）：<span class="chip '+elementClass(dayGan||'')+'">'+safe(stage)+'</span></p></div>';
     }).join('');
     const unknownNote=lastBirth?.unknownTime?'<div class="empty">出生时辰未知：本页不生成时柱，也不会把中午参考时刻当作真实时柱。</div>':'';
 
@@ -445,20 +913,31 @@
     if(selectedYearProfile&&selectedYearProfile.ganzhi){
       participants.push({id:'annual-selected',layer:'所选流年',label:'流年 '+selectedYearProfile.year,gz:selectedYearProfile.ganzhi,year:activeAnnualYear});
     }
+    const monthItem=getActiveMonthItem();
+    if(monthItem&&monthItem.ganzhi){
+      participants.push({id:'month-selected',layer:'所选流月',label:'第'+monthItem.ordinal+'节月',gz:monthItem.ganzhi,ordinal:monthItem.ordinal});
+    }
     const relationBuckets=[
       {id:'natal-internal',label:'本命内部关系',description:'四柱之间的两两关系',items:[]},
       {id:'natal-luck',label:'本命与大运关系',description:'本命四柱与当前所选大运的关系',items:[]},
       {id:'natal-annual',label:'本命与流年关系',description:'本命四柱与当前所选流年的关系',items:[]},
-      {id:'luck-annual',label:'大运与流年关系',description:'所选大运与所选流年之间的关系',items:[]}
+      {id:'luck-annual',label:'大运与流年关系',description:'所选大运与所选流年之间的关系',items:[]},
+      {id:'natal-month',label:'本命与流月关系',description:'本命四柱与当前所选流月的关系',items:[]},
+      {id:'luck-month',label:'大运与流月关系',description:'所选大运与所选流月之间的关系',items:[]},
+      {id:'annual-month',label:'流年与流月关系',description:'所选流年与所选流月之间的关系',items:[]}
     ];
     const bucketFor=(a,b)=>{
       const natalA=a.id.startsWith('natal-'),natalB=b.id.startsWith('natal-');
       const luckA=a.id==='luck-selected',luckB=b.id==='luck-selected';
       const annualA=a.id==='annual-selected',annualB=b.id==='annual-selected';
+      const monthA=a.id==='month-selected',monthB=b.id==='month-selected';
       if(natalA&&natalB)return relationBuckets[0];
       if((natalA&&luckB)||(natalB&&luckA))return relationBuckets[1];
       if((natalA&&annualB)||(natalB&&annualA))return relationBuckets[2];
       if((luckA&&annualB)||(luckB&&annualA))return relationBuckets[3];
+      if((natalA&&monthB)||(natalB&&monthA))return relationBuckets[4];
+      if((luckA&&monthB)||(luckB&&monthA))return relationBuckets[5];
+      if((annualA&&monthB)||(annualB&&monthA))return relationBuckets[6];
       return null;
     };
     for(let i=0;i<participants.length;i++) for(let j=i+1;j<participants.length;j++){
@@ -466,6 +945,8 @@
       let sr=[],br=[];
       try{if(typeof engine.stemRelation==='function')sr=engine.stemRelation(a.gz[0],b.gz[0])||[];}catch(_){}
       try{if(typeof engine.branchRelations==='function')br=engine.branchRelations(a.gz[1],b.gz[1])||[];}catch(_){}
+      // 六破在引擎独立表中；补入两两关系，和「大运 / 流年」联动视图保持同一口径。
+      if(engine.BRANCH_BREAK&&engine.BRANCH_BREAK[a.gz[1]]===b.gz[1]&&!br.some(x=>x.type==='六破'))br.push({type:'六破',typeEn:'six break'});
       const describeRelation=(x,layer)=>{
         const type=String(x.type||'');
         const element=x.element?'；对应五行：'+x.element:'';
@@ -478,6 +959,7 @@
           '六害':'传统地支六害规则将这两个地支列为相害配对。这里只记录规则命中，按简化规则归向为多阻，不作具体应事断语。',
           '相刑':'传统相刑分类将这两个地支归入同一刑组'+kind+'。这里只说明规则归组，按简化规则归向为多阻，不扩展为现实事件判断。',
           '自刑':'传统自刑规则包含该地支；此项表示同一地支触发自刑规则，按简化规则归向为自阻、宜自省，不作具体应事断语。',
+          '六破':'传统六破规则将这两个地支列为相破配对。这里只记录规则命中，按简化规则归向为多阻，不作具体应事断语；六破与六合在寅亥、巳申两组可能同时命中，本页分别列出。',
           '半三合':'按传统三合分类，这两个不同地支同属一组三合，故标记为半三合'+element+'。此类规则在不同流派中存在争议；不等于三支齐全或合化成立，归向偏吉而力弱。'
         };
         const punishmentNameNote=type==='相刑'&&['恃势之刑','无恩之刑'].includes(x.kind)
@@ -495,7 +977,7 @@
       }
     }
     const pairCount=relationBuckets.reduce((sum,b)=>sum+b.items.length,0);
-    function locateButton(p){let attrs='';if(p.id.startsWith('natal-'))attrs=' data-locate-kind="natal" data-locate-key="'+safe(p.key)+'"';else if(p.id==='luck-selected')attrs=' data-locate-kind="luck" data-locate-value="'+safe(p.index)+'"';else if(p.id==='annual-selected')attrs=' data-locate-kind="annual" data-locate-value="'+safe(p.year)+'"';return '<button type="button" class="relation-locator"'+attrs+'>'+safe(p.layer)+' · '+safe(p.label)+' '+safe(p.gz)+'<span aria-hidden="true"> ↗</span></button>';}
+    function locateButton(p){let attrs='';if(p.id.startsWith('natal-'))attrs=' data-locate-kind="natal" data-locate-key="'+safe(p.key)+'"';else if(p.id==='luck-selected')attrs=' data-locate-kind="luck" data-locate-value="'+safe(p.index)+'"';else if(p.id==='annual-selected')attrs=' data-locate-kind="annual" data-locate-value="'+safe(p.year)+'"';else if(p.id==='month-selected')attrs=' data-locate-kind="month" data-locate-value="'+safe(p.ordinal)+'"';return '<button type="button" class="relation-locator"'+attrs+'>'+safe(p.layer)+' · '+safe(p.label)+' '+gzHtml(p.gz)+'<span aria-hidden="true"> ↗</span></button>';}
     const branches=participants.map(p=>({branch:p.gz[1],participant:p}));
     const groupCards=[];
     [['三合',engine.BRANCH_TRINE],['三会',engine.BRANCH_MEETING]].forEach(([name,defs])=>{
@@ -507,25 +989,29 @@
           const found=branches.filter(x=>x.branch===branch);
           return '<div class="relation-group-member"><strong>'+safe(branch)+'</strong>'+found.map(x=>locateButton(x.participant)).join('')+'</div>';
         });
-        groupCards.push('<div class="data-card relation-group-card"><h3>'+safe(name)+' · '+safe(g.element||'')+'</h3><p>组合成员：'+safe(members.join('、'))+'</p><div class="relation-group-members">'+sources.join('')+'</div><p class="muted">三个不同成员均在本命、所选大运或所选流年实际出现；这里只提示组合成员齐备，不判断合化或吉凶。</p><small class="relation-evidence">规则说明：本站按传统三合、三会组合分类识别；'+(g.element?'对应五行 '+safe(g.element)+'。':'')+(g.dirCn?'方位 '+safe(g.dirCn)+'。':'')+'此处说明的是组合成员是否齐备，不作为古籍原文或合化结论。</small></div>');
+        groupCards.push('<div class="data-card relation-group-card"><h3>'+safe(name)+' · '+safe(g.element||'')+'</h3><p>组合成员：'+safe(members.join('、'))+'</p><div class="relation-group-members">'+sources.join('')+'</div><p class="muted">三个不同成员均在本命、所选大运、所选流年或所选流月实际出现；这里只提示组合成员齐备，不判断合化或吉凶。</p><small class="relation-evidence">规则说明：本站按传统三合、三会组合分类识别；'+(g.element?'对应五行 '+safe(g.element)+'。':'')+(g.dirCn?'方位 '+safe(g.dirCn)+'。':'')+'此处说明的是组合成员是否齐备，不作为古籍原文或合化结论。</small></div>');
       });
     });
     const layerStatus=[
       '<span class="chip">本命 '+participants.filter(p=>p.layer==='本命').length+' 柱</span>',
       '<span class="chip">'+(selectedLuck?'已选大运 '+selectedLuck.ganzhi:(currentLuck?'当前大运未选':'当前未起运/无当前大运'))+'</span>',
-      '<span class="chip">'+(selectedYearProfile?'已选流年 '+selectedYearProfile.ganzhi:'流年不可用')+'</span>'
+      '<span class="chip">'+(selectedYearProfile?'已选流年 '+selectedYearProfile.ganzhi:'流年不可用')+'</span>',
+      '<span class="chip">'+(monthItem?'已选流月 '+monthItem.ganzhi:'流月未纳入')+'</span>'
     ].join('');
-    const selectorYears=annualInfo.year==null?[]:Array.from({length:6},(_,i)=>annualInfo.year+i);
+    const selectorYears=getAnnualYearList();
     const relationSections=relationBuckets.filter(b=>b.items.length).map(b=>'<section class="relation-category" id="relation-'+b.id+'"><div class="relation-category-heading"><div><h4>'+safe(b.label)+'</h4><p class="muted">'+safe(b.description)+'</p></div><span class="relation-count">'+b.items.length+' 项</span></div><div class="relation-category-grid">'+b.items.join('')+'</div></section>').join('');
     const overview=[
       {id:'natal-internal',label:'本命内部',count:relationBuckets[0].items.length},
       {id:'natal-luck',label:'本命 × 大运',count:relationBuckets[1].items.length},
       {id:'natal-annual',label:'本命 × 流年',count:relationBuckets[2].items.length},
       {id:'luck-annual',label:'大运 × 流年',count:relationBuckets[3].items.length},
+      {id:'natal-month',label:'本命 × 流月',count:relationBuckets[4].items.length},
+      {id:'luck-month',label:'大运 × 流月',count:relationBuckets[5].items.length},
+      {id:'annual-month',label:'流年 × 流月',count:relationBuckets[6].items.length},
       {id:'triads',label:'三合 / 三会',count:groupCards.length}
     ];
     const overviewHtml=overview.map(x=>'<button type="button" class="relation-overview-item" data-relation-jump="'+x.id+'" '+(x.count?'':'disabled')+'><span>'+safe(x.label)+'</span><strong>'+x.count+'</strong></button>').join('');
-    return '<h3 class="subhead">本命 · 大运 · 流年关系</h3><p class="muted">本命四柱固定不变；通过下方选择器切换参与关系对照的大运与流年。默认定位当前大运和当前流年。未知时辰、未起运或无法确认的对象不会被补造；关系命中不代表合化成立，也不直接代表吉凶。</p>'+renderTimelineSelectors({luck:true,annual:true,annualYears:selectorYears})+'<div class="data-card"><div class="annual-relations">'+layerStatus+'</div>'+(currentYearError?'<p class="muted">当前流年资料暂不可用：'+safe(currentYearError)+'</p>':'')+'</div><div class="relation-overview"><div class="relation-overview-title"><strong>关系总览</strong><span class="muted">共 '+pairCount+' 项两两关系 · '+groupCards.length+' 组三支组合</span></div><div class="relation-overview-grid">'+overviewHtml+'</div></div>'+(relationSections||'<div class="empty">当前参与对象之间未命中已收录的两两干支关系。</div>')+(groupCards.length?'<section class="relation-category" id="relation-triads"><div class="relation-category-heading"><div><h4>三合 / 三会组合</h4><p class="muted">按实际出现的三个成员分组展示来源</p></div><span class="relation-count">'+groupCards.length+' 组</span></div><div class="relation-category-grid">'+groupCards.join('')+'</div></section>':'')+'<div class="customer-note"><span class="note-mark">金</span><div><strong>关系说明与依据</strong><p>两两关系按传统天干、地支分类规则识别；三合、三会则检查相应组合成员是否齐备。页面只展示符合条件的关系，不据此直接推断合化或吉凶。</p><p>本页的规则说明是对传统分类的简要整理，并非《渊海子平》原文逐字引述。古籍参考请查看本知识库对应条目的书名与篇目说明。</p></div></div>';
+    return '<h3 class="subhead">本命 · 大运 · 流年 · 流月关系</h3><p class="muted">本命四柱固定不变；大运、流年、流月共用上方岁运时间轴与下方选择器。默认定位当前大运、当前流年与第一步流月；切换任一运柱都会同步更新。未知时辰、未起运或无法确认的对象不会被补造；关系命中不代表合化成立，也不直接代表吉凶。</p>'+renderTimelineSelectors({luck:true,annual:true,annualYears:selectorYears,month:true,months:selectedYearProfile&&Array.isArray(selectedYearProfile.months)?selectedYearProfile.months:[]})+'<div class="data-card"><div class="annual-relations">'+layerStatus+'</div>'+(currentYearError?'<p class="muted">当前流年资料暂不可用：'+safe(currentYearError)+'</p>':'')+'</div><div class="relation-overview"><div class="relation-overview-title"><strong>关系总览</strong><span class="muted">共 '+pairCount+' 项两两关系 · '+groupCards.length+' 组三支组合</span></div><div class="relation-overview-grid">'+overviewHtml+'</div></div>'+(relationSections||'<div class="empty">当前参与对象之间未命中已收录的两两干支关系。</div>')+(groupCards.length?'<section class="relation-category" id="relation-triads"><div class="relation-category-heading"><div><h4>三合 / 三会组合</h4><p class="muted">按实际出现的三个成员分组展示来源</p></div><span class="relation-count">'+groupCards.length+' 组</span></div><div class="relation-category-grid">'+groupCards.join('')+'</div></section>':'')+'<div class="customer-note"><span class="note-mark">金</span><div><strong>关系说明与依据</strong><p>两两关系按传统天干、地支分类规则识别；三合、三会则检查相应组合成员是否齐备。页面只展示符合条件的关系，不据此直接推断合化或吉凶。</p><p>本页的规则说明是对传统分类的简要整理，并非《渊海子平》原文逐字引述。古籍参考请查看本知识库对应条目的书名与篇目说明。</p></div></div>';
   }
   function renderShensha() {
     const engine=window.BaziEngine||{};
@@ -611,13 +1097,18 @@
     if(profile&&profile.ganzhi&&profile.ganzhi.length>=2) participants.push({
       id:'annual-selected',layer:'所选流年',label:'流年 '+profile.year,gz:profile.ganzhi,year
     });
+    const monthItem=getActiveMonthItem();
+    if(monthItem&&monthItem.ganzhi&&monthItem.ganzhi.length>=2) participants.push({
+      id:'month-selected',layer:'所选流月',label:'第'+monthItem.ordinal+'节月',gz:monthItem.ganzhi,ordinal:monthItem.ordinal
+    });
 
     function locate(p){
       let attrs='';
       if(p.id.indexOf('natal-')===0) attrs=' data-locate-kind="natal" data-locate-key="'+safe(p.key)+'"';
       else if(p.id==='luck-selected') attrs=' data-locate-kind="luck" data-locate-value="'+safe(p.index)+'"';
       else if(p.id==='annual-selected') attrs=' data-locate-kind="annual" data-locate-value="'+safe(p.year)+'"';
-      return '<button type="button" class="relation-locator"'+attrs+'>'+safe(p.layer)+' · '+safe(p.label)+' '+safe(p.gz)+'<span aria-hidden="true"> ↗</span></button>';
+      else if(p.id==='month-selected') attrs=' data-locate-kind="month" data-locate-value="'+safe(p.ordinal)+'"';
+      return '<button type="button" class="relation-locator"'+attrs+'>'+safe(p.layer)+' · '+safe(p.label)+' '+gzHtml(p.gz)+'<span aria-hidden="true"> ↗</span></button>';
     }
     // 四柱位置说明采用常见传统宫位口径，仅提示关系落点，不据此推断具体事件。
     const pillarPosition={
@@ -635,14 +1126,23 @@
       {id:'natal-internal',label:'原局内部',description:'四柱之间的关系',items:[]},
       {id:'natal-luck',label:'原局 × 大运',description:'所选大运与原局各柱的关系',items:[]},
       {id:'natal-annual',label:'原局 × 流年',description:'所选流年与原局各柱的关系',items:[]},
-      {id:'luck-annual',label:'大运 × 流年',description:'所选大运与所选流年的关系',items:[]}
+      {id:'luck-annual',label:'大运 × 流年',description:'所选大运与所选流年的关系',items:[]},
+      {id:'natal-month',label:'原局 × 流月',description:'所选流月与原局各柱的关系',items:[]},
+      {id:'luck-month',label:'大运 × 流月',description:'所选大运与所选流月的关系',items:[]},
+      {id:'annual-month',label:'流年 × 流月',description:'所选流年与所选流月的关系',items:[]}
     ];
     function bucketFor(a,b){
       const an=a.id.indexOf('natal-')===0,bn=b.id.indexOf('natal-')===0;
+      const la=a.id==='luck-selected',lb=b.id==='luck-selected';
+      const aa=a.id==='annual-selected',ab=b.id==='annual-selected';
+      const ma=a.id==='month-selected',mb=b.id==='month-selected';
       if(an&&bn)return buckets[0];
-      if((an&&b.id==='luck-selected')||(bn&&a.id==='luck-selected'))return buckets[1];
-      if((an&&b.id==='annual-selected')||(bn&&a.id==='annual-selected'))return buckets[2];
-      if((a.id==='luck-selected'&&b.id==='annual-selected')||(b.id==='luck-selected'&&a.id==='annual-selected'))return buckets[3];
+      if((an&&lb)||(bn&&la))return buckets[1];
+      if((an&&ab)||(bn&&aa))return buckets[2];
+      if((la&&ab)||(lb&&aa))return buckets[3];
+      if((an&&mb)||(bn&&ma))return buckets[4];
+      if((la&&mb)||(lb&&ma))return buckets[5];
+      if((aa&&mb)||(ab&&ma))return buckets[6];
       return null;
     }
     for(let i=0;i<participants.length;i++){
@@ -661,7 +1161,10 @@
           if(an&&bn)return '原局固有';
           if((an&&b.id==='luck-selected')||(bn&&a.id==='luck-selected'))return '大运与原局该柱发生作用';
           if((an&&b.id==='annual-selected')||(bn&&a.id==='annual-selected'))return '流年与原局该柱发生作用';
+          if((an&&b.id==='month-selected')||(bn&&a.id==='month-selected'))return '流月与原局该柱发生作用';
           if((a.id==='luck-selected'&&b.id==='annual-selected')||(b.id==='luck-selected'&&a.id==='annual-selected'))return '大运与流年直接作用';
+          if((a.id==='luck-selected'&&b.id==='month-selected')||(b.id==='luck-selected'&&a.id==='month-selected'))return '大运与流月直接作用';
+          if((a.id==='annual-selected'&&b.id==='month-selected')||(b.id==='annual-selected'&&a.id==='month-selected'))return '流年与流月直接作用';
           return '跨层关系';
         })();
         const hits=stems.map(x=>'天干 · '+x.type+(x.element?'（'+x.element+'）':''))
@@ -680,7 +1183,7 @@
         const natalPositions=[a,b].filter(p=>p.key&&pillarPosition[p.key]);
         const positionHtml=natalPositions.length
           ? '<div class="relation-position-note"><strong>原局落点</strong>'+natalPositions.map(p=>'<span class="relation-position-item">'+positionNote(p)+'</span>').join('')+'</div>'
-          : '<div class="relation-position-note"><strong>原局落点</strong><span class="relation-position-scope">此项为大运与流年之间的关系，不直接落在某一原局柱位。</span></div>';
+          : '<div class="relation-position-note"><strong>原局落点</strong><span class="relation-position-scope">此项为岁运各层之间的关系，不直接落在某一原局柱位。</span></div>';
         bucket.items.push('<article class="data-card relation-result"><div class="relation-participants">'+locate(a)+'<span class="relation-connector">与</span>'+locate(b)+'</div>'+positionHtml+'<div class="relation-stage-note"><strong>作用阶段：</strong>'+safe(pairStage)+'</div><div class="relation-result-items">'+hits.map(x=>'<div class="relation-explanation"><span class="chip">'+safe(x)+'</span></div>').join('')+'</div><p class="muted">这里只标明两柱之间已收录的干支关系及其来源层级。六害亦有称相穿的用法；六破与六合在部分地支组合中可能并列出现，本站分别展示。关系不等于合化，也不单独代表吉凶。</p></article>');
       }
     }
@@ -691,7 +1194,7 @@
       {key:'time',label:'时柱',scope:'子女、晚年与后续发展'}
     ].filter(g=>!(g.key==='time'&&lastBirth&&lastBirth.unknownTime)).map(g=>{
       const natalId='natal-'+g.key;
-      const related=buckets.filter(b=>b.id==='natal-luck'||b.id==='natal-annual').flatMap(b=>b.items).filter(card=>card.includes('data-locate-key="'+g.key+'"'));
+      const related=buckets.filter(b=>b.id==='natal-luck'||b.id==='natal-annual'||b.id==='natal-month').flatMap(b=>b.items).filter(card=>card.includes('data-locate-key="'+g.key+'"'));
       return {...g,items:related};
     });
     const branchSources=participants.map(p=>({branch:p.gz[1],participant:p}));
@@ -706,7 +1209,10 @@
     }
     const presentBranches=[...new Set(branchSources.map(x=>x.branch))];
     const natalBranches=new Set(branchSources.filter(x=>x.participant.id.indexOf('natal-')===0).map(x=>x.branch));
-    const beforeAnnualBranches=new Set(branchSources.filter(x=>x.participant.id.indexOf('annual-')!==0).map(x=>x.branch));
+    const beforeAnnualBranches=new Set(branchSources.filter(x=>{
+      const id=x.participant.id;
+      return id.indexOf('natal-')===0||id==='luck-selected';
+    }).map(x=>x.branch));
     function formationStage(members,requiredCount){
       const countIn=set=>members.filter(branch=>set.has(branch)).length;
       const natalCount=countIn(natalBranches);
@@ -717,10 +1223,10 @@
         return repeated?'原局固有 · 岁运同支再现':'原局固有';
       }
       if(beforeAnnualCount>=requiredCount)return requiredCount===3?'大运加入后形成完整组合':'大运加入后出现第二支';
-      if(totalCount>=requiredCount)return requiredCount===3?'流年加入后形成完整组合':'流年加入后出现第二支';
+      if(totalCount>=requiredCount)return requiredCount===3?'流年或流月加入后形成完整组合':'流年或流月加入后出现第二支';
       if(natalCount>0)return '原局已有部分成员';
       if(beforeAnnualCount>0)return '大运参与后出现部分成员';
-      return '流年参与后出现部分成员';
+      return '流年或流月参与后出现部分成员';
     }
     // 三合：三支齐备记完整三合；两支含中神为半三合，缺中神为拱合。
     (Array.isArray(engine.BRANCH_TRINE)?engine.BRANCH_TRINE:[]).forEach(group=>{
@@ -751,10 +1257,11 @@
     });
     const selectedLuckText=luck?'已选 '+luck.ganzhi:'未指定大运';
     const selectedAnnualText=profile?'已选 '+profile.ganzhi:'流年资料暂不可用';
-    const pillarSections=pillarGroups.map(g=>'<section class="relation-category pillar-relation-category"><div class="relation-category-heading"><div><h4>'+safe(g.label)+' · 岁运作用</h4><p class="muted">'+safe(g.scope)+' · 分别查看大运、流年与本柱的关系</p></div><span class="relation-count">'+g.items.length+' 项</span></div><div class="relation-category-grid">'+(g.items.join('')||'<p class="muted">所选大运与流年暂未发现本柱对应的已收录关系。</p>')+'</div></section>').join('');
-    const summaryBuckets=buckets.filter(b=>b.id==='natal-internal'||b.id==='luck-annual');
+    const selectedMonthText=monthItem?'已选 '+monthItem.ganzhi:'流月未纳入';
+    const pillarSections=pillarGroups.map(g=>'<section class="relation-category pillar-relation-category"><div class="relation-category-heading"><div><h4>'+safe(g.label)+' · 岁运作用</h4><p class="muted">'+safe(g.scope)+' · 分别查看大运、流年、流月与本柱的关系</p></div><span class="relation-count">'+g.items.length+' 项</span></div><div class="relation-category-grid">'+(g.items.join('')||'<p class="muted">所选大运、流年与流月暂未发现本柱对应的已收录关系。</p>')+'</div></section>').join('');
+    const summaryBuckets=buckets.filter(b=>['natal-internal','luck-annual','luck-month','annual-month'].includes(b.id));
     const sections=summaryBuckets.map(b=>'<section class="relation-category"><div class="relation-category-heading"><div><h4>'+safe(b.label)+'</h4><p class="muted">'+safe(b.description)+'</p></div><span class="relation-count">'+b.items.length+' 项</span></div><div class="relation-category-grid">'+(b.items.join('')||'<p class="muted">当前未命中已收录的两两关系。</p>')+'</div></section>').join('');
-    return '<section class="layer-linkage"><h3 class="subhead">本命 · 大运 · 流年联动</h3><div class="data-card"><div class="annual-relations"><span class="chip">本命 '+participants.filter(p=>p.id.indexOf('natal-')===0).length+' 柱</span><span class="chip">'+safe(selectedLuckText)+'</span><span class="chip">'+safe(selectedAnnualText)+'</span></div><p class="muted">先按年、月、日、时柱查看岁运对本柱的作用，再查看原局内部及大运与流年的直接关系。切换时间后同步更新；关系命中只作结构资料，不等同合化或吉凶结论。</p></div><section class="relation-category"><div class="relation-category-heading"><div><h4>逐柱查看岁运作用</h4><p class="muted">每一柱分别列出所选大运、流年与本柱发生的关系</p></div><span class="relation-count">'+pillarGroups.reduce((n,g)=>n+g.items.length,0)+' 项</span></div>'+pillarSections+'</section>'+sections+(combinations.length?'<section class="relation-category"><div class="relation-category-heading"><div><h4>多支组合与形成阶段</h4><p class="muted">区分原局已有结构，以及大运、流年加入后新增的成员；同支重复出现不重复计数</p></div><span class="relation-count">'+combinations.length+' 组</span></div><div class="relation-category-grid">'+combinations.join('')+'</div></section>':'')+'</section>';
+    return '<section class="layer-linkage"><h3 class="subhead">本命 · 大运 · 流年 · 流月联动</h3><div class="data-card"><div class="annual-relations"><span class="chip">本命 '+participants.filter(p=>p.id.indexOf('natal-')===0).length+' 柱</span><span class="chip">'+safe(selectedLuckText)+'</span><span class="chip">'+safe(selectedAnnualText)+'</span><span class="chip">'+safe(selectedMonthText)+'</span></div><p class="muted">先按年、月、日、时柱查看岁运对本柱的作用，再查看原局内部、大运与流年、以及流月与岁运各层的直接关系。切换时间后同步更新；关系命中只作结构资料，不等同合化或吉凶结论。</p></div><section class="relation-category"><div class="relation-category-heading"><div><h4>逐柱查看岁运作用</h4><p class="muted">每一柱分别列出所选大运、流年、流月与本柱发生的关系</p></div><span class="relation-count">'+pillarGroups.reduce((n,g)=>n+g.items.length,0)+' 项</span></div>'+pillarSections+'</section>'+sections+(combinations.length?'<section class="relation-category"><div class="relation-category-heading"><div><h4>多支组合与形成阶段</h4><p class="muted">区分原局已有结构，以及大运、流年、流月加入后新增的成员；同支重复出现不重复计数</p></div><span class="relation-count">'+combinations.length+' 组</span></div><div class="relation-category-grid">'+combinations.join('')+'</div></section>':'')+'</section>';
   }
 
   function renderLuck() {
@@ -765,11 +1272,11 @@
     const items=Array.isArray(lastLuck.pillars)?lastLuck.pillars:[];
     const selectedLuck=getSelectedLuckPillar();
     const annualInfoForLinkage=getCurrentAnnualInfo();
-    const selector=renderTimelineSelectors({luck:true,annual:annualInfoForLinkage.year!=null,annualYears:annualInfoForLinkage.year==null?[]:Array.from({length:6},(_,i)=>annualInfoForLinkage.year+i)});
-    const selectedLuckSummary=selectedLuck?'<div class="data-card selected-time-context"><h3>当前关系对照大运：第'+safe(selectedLuck.index)+'步 · '+safe(selectedLuck.ganzhi)+'</h3><p>时间范围：'+safe(selectedLuck.yearLabel||'年份未返回')+' · 虚岁 '+safe(selectedLuck.startAgeSui??'—')+'–'+safe(selectedLuck.endAgeSui??'—')+'</p><p>天干十神：'+safe(selectedLuck.stemTenGod&&selectedLuck.stemTenGod.god||'—')+'　地支十神：'+safe(selectedLuck.branchTenGod&&selectedLuck.branchTenGod.god||'—')+'</p><p>藏干：'+safe(Array.isArray(selectedLuck.hideGan)?selectedLuck.hideGan.join('、'):'—')+'　十二长生：'+safe(selectedLuck.stage||'—')+'</p><p class="muted">该大运将与本命及所选流年共同参与关系对照。</p></div>':'<div class="data-card selected-time-context"><h3>当前关系对照大运：未指定</h3><p class="muted">选择一部大运后，才会把它加入关系对照；本命和所选流年仍可单独参与。</p></div>';
+    const selector=renderTimelineSelectors({luck:true,annual:annualInfoForLinkage.year!=null,annualYears:getAnnualYearList()});
+    const selectedLuckSummary=selectedLuck?'<div class="data-card selected-time-context"><h3>关系对照大运：第'+safe(selectedLuck.index)+'步 · '+gzHtml(selectedLuck.ganzhi)+'</h3><p>时间范围：'+safe(selectedLuck.yearLabel||'年份未返回')+' · 虚岁 '+safe(selectedLuck.startAgeSui??'—')+'–'+safe(selectedLuck.endAgeSui??'—')+'</p><p>天干十神：'+safe(selectedLuck.stemTenGod&&selectedLuck.stemTenGod.god||'—')+'　地支十神：'+safe(selectedLuck.branchTenGod&&selectedLuck.branchTenGod.god||'—')+'</p><p>藏干：'+safe(Array.isArray(selectedLuck.hideGan)?selectedLuck.hideGan.join('、'):'—')+'　十二长生：'+safe(selectedLuck.stage||'—')+'</p><p class="muted">该大运将与本命及所选流年共同参与关系对照。</p></div>':'<div class="data-card selected-time-context"><h3>关系对照大运：未指定</h3><p class="muted">选择一部大运后，才会把它加入关系对照；本命和所选流年仍可单独参与。</p></div>';
     const selectedTrend=selectedLuck?getBasicLuckTrend(selectedLuck):null;
     const selectedTrendCard=selectedTrend?'<div class="data-card luck-trend-card"><div class="luck-trend-heading"><h3>基础大运趋势</h3><span class="luck-trend-label '+selectedTrend.tone+'">'+safe(selectedTrend.grade)+'</span></div><p>'+safe(selectedTrend.reason)+'</p><p class="muted">仅依据本站简化扶抑参考与大运天干、地支主气五行生成；不进行月令司令、格局、调候、通关及刑冲合会的综合分析；简化参考本身包含月柱权重。</p></div>':'';
-    const cards=items.map(p=>{const picked=!!selectedLuck&&Number(selectedLuck.index)===Number(p.index);const trend=getBasicLuckTrend(p);const trendChip='<span class="luck-trend-mini '+trend.tone+'">'+safe(trend.grade)+'</span>';return '<button type="button" class="luck-item timeline-pick '+(p.isCurrent?'current ':'')+(picked?'selected':'')+'" data-pick-luck-index="'+safe(p.index)+'" aria-pressed="'+String(picked)+'" aria-label="选择第'+safe(p.index)+'步大运 '+safe(p.ganzhi||'')+'"><div class="data-card"><h3><span class="relation-icon" aria-hidden="true">⌁</span>'+safe(p.ganzhi||'—')+(p.isCurrent?' · 当前':'')+(picked?' · 关系已选':'')+'</h3><p class="luck-trend-mini-line">'+trendChip+'</p><p>第'+safe(p.index)+'步 · '+safe(p.yearLabel||'年份未知')+'</p><p>虚岁 '+safe(p.startAgeSui??'—')+'–'+safe(p.endAgeSui??'—')+'</p><p><span class="chip">天干 '+safe(p.stemTenGod&&p.stemTenGod.god||'—')+'</span></p><p><span class="chip">地支 '+safe(p.branchTenGod&&p.branchTenGod.god||'—')+'</span></p><p>藏干：'+safe(Array.isArray(p.hideGan)?p.hideGan.join('、'):'—')+'</p><p>十二长生：'+safe(p.stage||'—')+'</p></div></button>';}).join('');
+    const cards=items.map(p=>{const picked=!!selectedLuck&&Number(selectedLuck.index)===Number(p.index);const trend=getBasicLuckTrend(p);const trendChip='<span class="luck-trend-mini '+trend.tone+'">'+safe(trend.grade)+'</span>';return '<button type="button" class="luck-item timeline-pick '+(p.isCurrent?'current ':'')+(picked?'selected':'')+'" data-pick-luck-index="'+safe(p.index)+'" aria-pressed="'+String(picked)+'" aria-label="选择第'+safe(p.index)+'步大运 '+safe(p.ganzhi||'')+'"><div class="data-card"><h3><span class="relation-icon" aria-hidden="true">⌁</span>'+gzHtml(p.ganzhi)+(p.isCurrent?' · 当前':'')+(picked?' · 关系已选':'')+'</h3><p class="luck-trend-mini-line">'+trendChip+'</p><p>第'+safe(p.index)+'步 · '+safe(p.yearLabel||'年份未知')+'</p><p>虚岁 '+safe(p.startAgeSui??'—')+'–'+safe(p.endAgeSui??'—')+'</p><p><span class="chip">天干 '+safe(p.stemTenGod&&p.stemTenGod.god||'—')+'</span></p><p><span class="chip">地支 '+safe(p.branchTenGod&&p.branchTenGod.god||'—')+'</span></p><p>藏干：'+safe(Array.isArray(p.hideGan)?p.hideGan.join('、'):'—')+'</p><p>十二长生：'+safe(p.stage||'—')+'</p></div></button>';}).join('');
     const unknown=lastBirth.unknownTime&&lastLuck.unknownTime;
     let unknownNote='';
     if(unknown){
@@ -789,15 +1296,21 @@
     const beijingNow=annualInfo.now;
     const currentYear=annualInfo.year;
     if(!beijingNow||currentYear==null) return '<div class="empty">'+safe(annualInfo.error||'当前流年不可用')+'，已暂停展示，避免给出错误年份。</div>';
-    let activeYear=selectedAnnualYear==null?currentYear:selectedAnnualYear;
-    if(!Number.isInteger(Number(activeYear))||Number(activeYear)<currentYear||Number(activeYear)>=currentYear+6){selectedAnnualYear=currentYear;activeYear=currentYear;}
+    normalizeTimelineSelection();
+    const range=getLuckYearRange();
+    let activeYear=Number(selectedAnnualYear);
+    if(!range||!Number.isInteger(activeYear)||activeYear<range.start||activeYear>range.end){
+      activeYear=range?Math.min(Math.max(currentYear,range.start),range.end):currentYear;
+      selectedAnnualYear=activeYear;
+    }
     let selectedProfile=null;try{selectedProfile=engine.yearProfile(activeYear);}catch(_){}
     if(!selectedProfile||!selectedProfile.ganzhi) selectedProfile=null;
+    const monthItem=getActiveMonthItem();
     const natal=[['year','年柱'],['month','月柱'],['day','日柱'],['time','时柱']]
       .filter(([key])=>key!=='time'||!(lastBirth&&lastBirth.unknownTime))
       .map(([key,label])=>{const p=lastChart.pillars&&lastChart.pillars[key];return p&&p.ganzhi?{label,gz:p.ganzhi}:null;}).filter(Boolean);
     const cards=[];
-    for(let y=currentYear;y<currentYear+6;y++){
+    for(let y=range.start;y<=range.end;y++){
       let profile;try{profile=engine.yearProfile(y);}catch(_){profile=null;}
       if(!profile) continue;
       let god='—';try{god=engine.tenGodOf(dayGan,profile.stem)||'—';}catch(_){}
@@ -810,12 +1323,16 @@
       });
       const jie=profile.lichun&&profile.lichun.text||'立春日期未返回';
       const currentMark=y===currentYear?'<span class="chip">当前流年</span>':'';
-      const selectedMark=y===Number(selectedAnnualYear==null?currentYear:selectedAnnualYear)?'<span class="chip">关系已选</span>':'';
-      const isPicked=y===Number(selectedAnnualYear==null?currentYear:selectedAnnualYear);cards.push('<button type="button" class="data-card annual-card timeline-pick '+(isPicked?'annual-selected':'')+'" data-pick-annual-year="'+safe(y)+'" aria-pressed="'+String(isPicked)+'" aria-label="选择流年 '+safe(profile.year)+' '+safe(profile.ganzhi)+'"><div class="luck-card-top"><h3>'+safe(profile.year)+' · '+safe(profile.ganzhi)+'</h3><span class="chip">'+safe(profile.zodiacCn||profile.branch)+'</span>'+currentMark+selectedMark+'</div><div class="annual-meta"><span>流年天干十神</span><strong>'+safe(god)+'</strong><span>五行</span><strong>'+safe(profile.stemElement)+' / '+safe(profile.branchElement)+'</strong><span>纳音</span><strong>'+safe(profile.nayin||'—')+'</strong><span>立春交界</span><strong>'+safe(jie)+'</strong></div><div class="annual-relations"><span class="annual-relations-label">与本命干支的直接关系：</span>'+(relations.join('')||'<span class="muted">未发现符合条件的两两关系</span>')+'</div></button>');
+      const isPicked=y===activeYear;
+      const selectedMark=isPicked?'<span class="chip">关系已选</span>':'';cards.push('<button type="button" class="data-card annual-card timeline-pick '+(isPicked?'annual-selected':'')+'" data-pick-annual-year="'+safe(y)+'" aria-pressed="'+String(isPicked)+'" aria-label="选择流年 '+safe(profile.year)+' '+safe(profile.ganzhi)+'"><div class="luck-card-top"><h3>'+safe(profile.year)+' · '+gzHtml(profile.ganzhi)+'</h3><span class="chip">'+safe(profile.zodiacCn||profile.branch)+'</span>'+currentMark+selectedMark+'</div><div class="annual-meta"><span>流年天干十神</span><strong>'+safe(god)+'</strong><span>五行</span><strong>'+safe(profile.stemElement)+' / '+safe(profile.branchElement)+'</strong><span>纳音</span><strong>'+safe(profile.nayin||'—')+'</strong><span>立春交界</span><strong>'+safe(jie)+'</strong></div><div class="annual-relations"><span class="annual-relations-label">与本命干支的直接关系：</span>'+(relations.join('')||'<span class="muted">未发现符合条件的两两关系</span>')+'</div></button>');
     }
     let monthRows=[];
     try{
-      if(selectedProfile&&Array.isArray(selectedProfile.months)) monthRows=selectedProfile.months.map(item=>'<div class="annual-month-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>第'+safe(item.ordinal)+'节月 · '+safe(item.jie||'—')+'</span><strong>'+safe(item.ganzhi||'—')+'</strong><small>'+safe(item.month)+'月建</small></div>');
+      if(selectedProfile&&Array.isArray(selectedProfile.months)) monthRows=selectedProfile.months.map(item=>{
+        const isPicked=monthIncluded&&Number(item.ordinal)===Number(selectedMonthOrdinal);
+        let god='—';try{god=engine.tenGodOf(dayGan,item.stem)||'—';}catch(_){}
+        return '<button type="button" class="annual-month-row timeline-pick'+(isPicked?' annual-month-selected':'')+'" data-pick-month="'+safe(item.ordinal)+'" aria-pressed="'+String(isPicked)+'"><span class="annual-month-period">第'+safe(item.ordinal)+'节月 · '+safe(item.jie||'—')+'</span><strong class="annual-month-gz">'+gzHtml(item.ganzhi)+'</strong><small class="annual-month-meta">'+safe(item.month)+'月建 · '+safe(god)+'</small></button>';
+      });
     }catch(_){}
     // 太岁关系：读取所选流年 yearProfile().relations，列出犯太岁生肖并与本命柱支比对。
     // 值/冲/刑/害/破五类为传统规则命中，仅作资料展示与本命柱位对应，不单独判定吉凶。
@@ -892,14 +1409,16 @@
         bad:'阻隔信号偏多（多源于冲刑害或犯太岁），简化规则偏慎。宜静守审慎、不宜冒进。'
       }[tone];
       const unique=[...new Set(signals)].slice(0,6).join('、');
-      return '<section class="annual-omen"><div class="module-heading"><span class="kicker">流年吉凶 · 简化参考</span><span>按《渊海子平》合冲刑害、犯太岁与大运×流年规则归向</span></div><div class="data-card omen-card omen-'+tone+'"><h3>'+safe(selectedProfile.year)+' · '+safe(selectedProfile.ganzhi)+' 简测：<strong>'+head+'</strong></h3><p>'+(unique?'相关信号：'+safe(unique)+'。':'当前未识别到明显关系信号。')+'</p><p>'+safe(note)+'</p><p class="muted">本小节按合冲刑害、犯太岁，以及本命/所选大运与流年的两两干支关系作简化倾向归向；天克地冲计为较强的阻隔信号。非古籍逐字结论，也不构成对财运、事业、健康等具体事件的判断；仅供娱乐参考。</p></div></section>';
+      return '<section class="annual-omen"><div class="module-heading"><span class="kicker">流年吉凶 · 简化参考</span><span>按《渊海子平》合冲刑害、犯太岁与大运×流年规则归向</span></div><div class="data-card omen-card omen-'+tone+'"><h3>'+safe(selectedProfile.year)+' · '+gzHtml(selectedProfile.ganzhi)+' 简测：<strong>'+head+'</strong></h3><p>'+(unique?'相关信号：'+safe(unique)+'。':'当前未识别到明显关系信号。')+'</p><p>'+safe(note)+'</p><p class="muted">本小节按合冲刑害、犯太岁，以及本命/所选大运与流年的两两干支关系作简化倾向归向；天克地冲计为较强的阻隔信号。非古籍逐字结论，也不构成对财运、事业、健康等具体事件的判断；仅供娱乐参考。</p></div></section>';
     })();
     let selectedGod='—';
     if(selectedProfile){try{selectedGod=engine.tenGodOf(dayGan,selectedProfile.stem)||'—';}catch(_){}}
-    const selectedAnnualSummary=selectedProfile?'<div class="data-card selected-time-context"><h3>当前关系对照流年：'+safe(selectedProfile.year)+' · '+safe(selectedProfile.ganzhi)+'</h3><p>天干十神：'+safe(selectedGod)+'　五行：'+safe(selectedProfile.stemElement)+' / '+safe(selectedProfile.branchElement)+'</p><p>纳音：'+safe(selectedProfile.nayin||'—')+'　生肖：'+safe(selectedProfile.zodiacCn||selectedProfile.branch||'—')+'</p><p>立春资料：'+safe(selectedProfile.lichun&&selectedProfile.lichun.text||'未返回')+'</p><p class="muted">该流年将与本命及所选大运共同参与关系对照。</p></div>':'<div class="data-card selected-time-context"><h3>所选流年资料暂不可用</h3><p class="muted">该年份的资料暂不完整，因此暂不加入关系对照。</p></div>';
+    const selectedMonthLine=monthItem?'<p>所选流月：第'+safe(monthItem.ordinal)+'节月 · '+gzHtml(monthItem.ganzhi)+'（'+safe(monthItem.jie||'节令未知')+'，'+safe(monthItem.month)+'月建）</p>':'';
+    const selectedAnnualSummary=selectedProfile?'<div class="data-card selected-time-context"><h3>关系对照流年：'+safe(selectedProfile.year)+' · '+gzHtml(selectedProfile.ganzhi)+'</h3><p>天干十神：'+safe(selectedGod)+'　五行：'+safe(selectedProfile.stemElement)+' / '+safe(selectedProfile.branchElement)+'</p><p>纳音：'+safe(selectedProfile.nayin||'—')+'　生肖：'+safe(selectedProfile.zodiacCn||selectedProfile.branch||'—')+'</p><p>立春资料：'+safe(selectedProfile.lichun&&selectedProfile.lichun.text||'未返回')+'</p>'+selectedMonthLine+'<p class="muted">该流年及所选流月将与本命、所选大运共同参与关系对照。</p></div>':'<div class="data-card selected-time-context"><h3>所选流年资料暂不可用</h3><p class="muted">该年份的资料暂不完整，因此暂不加入关系对照。</p></div>';
     const timeText=beijingNow.year+'-'+String(beijingNow.month).padStart(2,'0')+'-'+String(beijingNow.day).padStart(2,'0')+' '+String(beijingNow.hour).padStart(2,'0')+':'+String(beijingNow.minute).padStart(2,'0');
-    const annualSelector=renderTimelineSelectors({luck:Array.isArray(lastLuck?.pillars)&&lastLuck.pillars.length>0,annual:true,annualYears:Array.from({length:6},(_,i)=>currentYear+i)});
-    return '<h3 class="subhead">当前流年与未来五年</h3>'+annualSelector+selectedAnnualSummary+renderLayerLinkage()+'<p class="muted">查询时刻：北京时间 '+safe(timeText)+'。当前干支年按立春时间判断；立春前仍归上一干支年。当前流年起点：'+safe(currentYear)+' 年。流年天干十神以本命日主为参照；关系区域仅列出本命与流年之间符合条件的干支关系。</p><div class="annual-timeline">'+(cards.join('')||'<div class="empty">暂时没有可显示的流年资料。</div>')+'</div>'+taiSuiSection+annualOmenSection+(monthRows.length?'<h3 class="subhead" style="margin-top:20px">所选流年 '+safe(activeYear)+' 的十二节月资料</h3><p class="muted">以下为所选流年的节月干支与节令名称。当前资料未提供十二个交节的精确时刻，因此不标记当前节月，也不把节月序号当作公历月份边界。</p><div class="annual-month-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">'+monthRows.join('')+'</div>':'');
+    const annualSelector=renderTimelineSelectors({luck:Array.isArray(lastLuck?.pillars)&&lastLuck.pillars.length>0,annual:true,annualYears:getAnnualYearList()});
+    const rangeTitle=getSelectedLuckPillar()?'所选大运十年流年（'+safe(range.start)+'–'+safe(range.end)+'）':'当前流年与未来十年';
+    return '<h3 class="subhead">'+rangeTitle+'</h3>'+annualSelector+selectedAnnualSummary+renderLayerLinkage()+'<p class="muted">查询时刻：北京时间 '+safe(timeText)+'。当前干支年按立春时间判断；立春前仍归上一干支年。当前流年起点：'+safe(currentYear)+' 年。选择大运后，流年列表会对齐该步大运的十个年份；未来或过去的大运不会被标成“当前”。流年天干十神以本命日主为参照；关系区域仅列出符合条件的两两干支关系。</p><div class="annual-timeline">'+(cards.join('')||'<div class="empty">暂时没有可显示的流年资料。</div>')+'</div>'+taiSuiSection+annualOmenSection+(monthRows.length?'<h3 class="subhead" style="margin-top:20px">所选流年 '+safe(activeYear)+' 的十二节月</h3><p class="muted">点击任一节月即可同步上方岁运细盘与关系对照。当前资料未提供十二个交节的精确时刻，因此不标记当前节月，也不把节月序号当作公历月份边界。</p><div class="annual-month-grid">'+monthRows.join('')+'</div>':'');
   }
     function renderSidePanels() {
     // 五行总览保留在主命盘下方；大运与流年只在下方标签中按需展开。
@@ -912,6 +1431,7 @@
     }
   }
   function renderTab() {
+    normalizeTimelineSelection();
     const tabGuides = {
       details: {text:'这里查看四柱中的藏干、十神与纳音资料；十神以日主为参照，可结合各柱位置对照。',links:[['十神资料','ten-gods'],['藏干与纳音','hidden-stems']]},
       relations: {text:'这里汇总本命、所选大运与所选流年之间的干支关系；点击关系来源可返回对应柱位或时间轴。',links:[['干支关系说明','relations']]},
@@ -932,8 +1452,9 @@
     const renderers={details:renderDetails,relations:renderRelations,shensha:renderShensha,luck:renderLuck,annual:renderAnnual,twelve:renderTwelveStages,overview:renderOverview};
     content.innerHTML=(renderers[activeTab]||renderDetails)();
     if (activeTab === 'overview') content.innerHTML = '<p class="muted">五行总览已固定显示在本命面板中。</p>';
-    content.querySelectorAll('[data-select-luck]').forEach(el=>el.addEventListener('change',()=>{selectedLuckIndex=el.value===''?null:Number(el.value);renderTab();}));
-    content.querySelectorAll('[data-select-annual]').forEach(el=>el.addEventListener('change',()=>{selectedAnnualYear=Number(el.value);renderTab();}));
+    content.querySelectorAll('[data-select-luck]').forEach(el=>el.addEventListener('change',()=>{selectLuck(el.value===''?null:Number(el.value));}));
+    content.querySelectorAll('[data-select-annual]').forEach(el=>el.addEventListener('change',()=>{selectAnnual(Number(el.value));}));
+    content.querySelectorAll('[data-select-month]').forEach(el=>el.addEventListener('change',()=>{if(el.value==='') setMonthIncluded(false); else selectMonth(Number(el.value));}));
   }
   // 时间轴卡片使用按钮语义；父容器事件委托在重绘后仍然有效。
   content.addEventListener('click',event=>{
@@ -941,17 +1462,17 @@
     if(!target||typeof target.closest!=='function') return;
     const luckButton=target.closest('[data-pick-luck-index]');
     if(luckButton&&content.contains(luckButton)){
-      const index=Number(luckButton.dataset.pickLuckIndex);
-      if(Number.isFinite(index)&&Array.isArray(lastLuck?.pillars)&&lastLuck.pillars.some(p=>Number(p.index)===index)){
-        selectedLuckIndex=index;renderTab();
-      }
+      selectLuck(Number(luckButton.dataset.pickLuckIndex));
       return;
     }
     const annualButton=target.closest('[data-pick-annual-year]');
     if(annualButton&&content.contains(annualButton)){
-      const year=Number(annualButton.dataset.pickAnnualYear);
-      const current=getCurrentAnnualInfo().year;
-      if(Number.isInteger(year)&&current!=null&&year>=current&&year<current+6){selectedAnnualYear=year;renderTab();}
+      selectAnnual(Number(annualButton.dataset.pickAnnualYear));
+      return;
+    }
+    const monthButton=target.closest('[data-pick-month]');
+    if(monthButton&&content.contains(monthButton)){
+      selectMonth(Number(monthButton.dataset.pickMonth));
       return;
     }
     const relationJump=target.closest('[data-relation-jump]');
@@ -968,12 +1489,23 @@
       else if(kind==='luck'){
         const index=Number(locator.dataset.locateValue);
         if(Array.isArray(lastLuck?.pillars)&&lastLuck.pillars.some(p=>Number(p.index)===index)){
-          selectedLuckIndex=index;activeTab='luck';renderTab();destination=content.querySelector('[data-pick-luck-index="'+index+'"]');
+          activeTab='luck';
+          selectLuck(index);
+          destination=content.querySelector('[data-pick-luck-index="'+index+'"]');
         }
       }else if(kind==='annual'){
-        const year=Number(locator.dataset.locateValue),current=getCurrentAnnualInfo().year;
-        if(Number.isInteger(year)&&current!=null&&year>=current&&year<current+6){
-          selectedAnnualYear=year;activeTab='annual';renderTab();destination=content.querySelector('[data-pick-annual-year="'+year+'"]');
+        const year=Number(locator.dataset.locateValue);
+        if(getAnnualYearList().includes(year)){
+          activeTab='annual';
+          selectAnnual(year);
+          destination=content.querySelector('[data-pick-annual-year="'+year+'"]');
+        }
+      }else if(kind==='month'){
+        const ordinal=Number(locator.dataset.locateValue);
+        if(getSelectedMonthItem()){
+          activeTab='annual';
+          selectMonth(ordinal);
+          destination=content.querySelector('[data-pick-month="'+ordinal+'"]');
         }
       }
       if(destination){
@@ -983,19 +1515,34 @@
       }
     }
   });
+  // 夏令时选择「不使用」时，按引擎导出的中国夏令时区间判断，并把钟表时间预先 +1 小时，
+  // 抵消引擎对 1986–1991 夏令时的自动 −1 小时；未知时辰引擎本来就不减，交给引擎原样处理。
+  function shiftClock(birth, minutes) {
+    const shifted = new Date(Date.UTC(birth.year, birth.month - 1, birth.day, birth.hour, birth.minute) + minutes * 60000);
+    return {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate(),
+      hour: shifted.getUTCHours(),
+      minute: shifted.getUTCMinutes()
+    };
+  }
   function compute(event) {
     event.preventDefault(); hideError();
     // 新提交先清理旧命盘，避免新输入无效或计算失败时仍展示上一张命盘。
     lastBirth=null; lastChart=null; lastLuck=null; lastFavorable=null;
-    selectedLuckIndex=null; selectedAnnualYear=null; activeTab='overview';
+    selectedLuckIndex=null; selectedAnnualYear=null; selectedMonthOrdinal=1; monthIncluded=false; activeTab='overview';
     results.hidden=true;
     pillarsBox.replaceChildren();
     pillarsBox.classList.remove('three-pillars');
     content.replaceChildren();
+    notifyTimeline();
     const overviewPanel=$('#overview-panel');
     if(overviewPanel) overviewPanel.replaceChildren();
     const dayMasterLabel=$('#day-master');
     if(dayMasterLabel) dayMasterLabel.textContent='日主 —';
+    const chartNameLabel=$('#chart-name');
+    if(chartNameLabel){ chartNameLabel.textContent=''; chartNameLabel.hidden=true; }
     if (!window.BaziEngine || typeof window.BaziEngine.computeBazi !== 'function') {
       showError('排盘功能暂时无法启动，请刷新页面后重试；如果仍无法使用，请联系维护者。'); return;
     }
@@ -1006,39 +1553,51 @@
     const year=bdMatch?Number(bdMatch[1]):NaN,month=bdMatch?Number(bdMatch[2]):NaN,day=bdMatch?Number(bdMatch[3]):NaN;
     const hourRaw=fd.get('hour'),hour=hourRaw===''?null:Number(hourRaw),minute=Number(fd.get('minute'));
     const longitudeRaw=fd.get('longitude'),genderRaw=fd.get('gender'),tzOffsetHours=Number(fd.get('tzOffsetHours'));
-    const birth={year,month,day,hour,minute,longitude:longitudeRaw===''?null:Number(longitudeRaw),tzOffsetHours,unknownTime:hour===null,sect:Number(fd.get('sect'))};
+    const nameRaw=String(fd.get('name')||'').trim();
+    const useTrueSolar=String(fd.get('trueSolar')||'1')!=='0';
+    const sect=Number(fd.get('sect'))===2?2:1;
+    const dstMode=String(fd.get('dst')||'auto')==='off'?'off':'auto';
+    const birth={year,month,day,hour,minute,longitude:longitudeRaw===''?null:Number(longitudeRaw),tzOffsetHours,unknownTime:hour===null,sect};
     const validDate=Number.isInteger(year)&&Number.isInteger(month)&&Number.isInteger(day)&&(()=>{const d=new Date(Date.UTC(year,month-1,day));return d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day;})();
     const validHour=hour===null||(Number.isInteger(hour)&&hour>=0&&hour<=23);
     if (![year,month,day,minute].every(Number.isFinite) || year<1900 || year>2100 || month<1 || month>12 || day<1 || day>31 || !validDate || !validHour || minute<0 || minute>59 || !Number.isFinite(tzOffsetHours) || tzOffsetHours < -12 || tzOffsetHours > 14 || Math.abs(tzOffsetHours*4-Math.round(tzOffsetHours*4))>1e-8 || (birth.longitude!==null && (!Number.isFinite(birth.longitude)||birth.longitude < -180||birth.longitude>180))) {
       showError('请检查出生日期是否真实有效（包括闰年与每月天数），并确认时分、UTC 时区偏移和经度范围正确。'); return;
     }
+    // 交给引擎的输入：真太阳时关闭时不传经度；夏令时选择「不使用」时抵消引擎自动减掉的 1 小时。
+    const engineBirth={...birth};
+    if(!useTrueSolar) engineBirth.longitude=null;
+    if(dstMode==='off' && !birth.unknownTime && birth.tzOffsetHours===8 && typeof window.BaziEngine.inCnDst==='function' && window.BaziEngine.inCnDst(birth.year,birth.month,birth.day)){
+      const shifted=shiftClock(birth,60);
+      engineBirth.year=shifted.year; engineBirth.month=shifted.month; engineBirth.day=shifted.day;
+      engineBirth.hour=shifted.hour; engineBirth.minute=shifted.minute;
+    }
     try {
-      const chart=window.BaziEngine.computeBazi(birth);
+      const chart=window.BaziEngine.computeBazi(engineBirth);
       if (!chart || !chart.pillars) throw new Error('排盘资料不完整，请检查出生信息后重试。');
       // computeBazi 返回四柱与五行；喜用/旺衰/调候由 v0.6.0 独立接口返回。
       console.log('[BaziEngine.computeBazi] 完整返回结构：', chart);
       lastFavorable = null;
       if (typeof window.BaziEngine.computeFavorableElement === 'function') {
         try {
-          lastFavorable = window.BaziEngine.computeFavorableElement(birth);
+          lastFavorable = window.BaziEngine.computeFavorableElement(engineBirth);
           console.log('[BaziEngine.computeFavorableElement] 完整返回结构：', lastFavorable);
         } catch (favorableError) { console.warn('喜用参考计算暂不可用：', favorableError); }
       }
-      lastBirth={...birth,gender:genderRaw===''?null:Number(genderRaw)};
-      lastChart=chart; lastLuck=null; selectedLuckIndex=null; selectedAnnualYear=null;
+      lastBirth={...birth,name:nameRaw,gender:genderRaw===''?null:Number(genderRaw)};
+      lastChart=chart; lastLuck=null; selectedLuckIndex=null; selectedAnnualYear=null; selectedMonthOrdinal=1; monthIncluded=false;
       if (lastBirth.gender!==null && typeof window.BaziEngine.computeLuckPillars==='function') {
         try {
           const beijingNow=getBeijingNow();
           if(!beijingNow) throw new Error('无法取得北京时间，不能确定当前大运日期');
           const today=beijingNow.year+'-'+String(beijingNow.month).padStart(2,'0')+'-'+String(beijingNow.day).padStart(2,'0');
-          lastLuck=window.BaziEngine.computeLuckPillars({...birth,gender:lastBirth.gender,count:10,today});
+          lastLuck=window.BaziEngine.computeLuckPillars({...engineBirth,gender:lastBirth.gender,count:10,today});
           selectedLuckIndex=lastLuck?.current?.pill?.index??null;
         } catch (e) { console.warn('大运计算暂不可用：',e); }
       }
       const annualInfo=getCurrentAnnualInfo();
       selectedAnnualYear=annualInfo.year;
       drawPillars(chart);
-      results.hidden=false; activeTab='details'; renderSidePanels(); renderTab();
+      results.hidden=false; activeTab='details'; renderSidePanels(); renderTab(); notifyTimeline();
       results.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
     } catch (e) {
       console.error(e); showError('排盘失败：'+(e && e.message ? e.message : '未知错误')+'。请检查出生信息是否正确；如果问题持续，请联系维护者。');
@@ -1062,6 +1621,16 @@
     });
   }
   document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{activeTab=b.dataset.tab;renderTab();}));
+  // 供装饰脚本（岁运细盘、五行条）读取同一份已计算状态；不暴露写入后门。
+  window.BaziApp={
+    getState:getAppState,
+    getTimeline:getTimelineSnapshot,
+    selectLuck,
+    selectAnnual,
+    selectMonth,
+    setMonthIncluded,
+    subscribe:subscribeTimeline
+  };
   if (!window.BaziEngine) {
     window.addEventListener('load',()=>{if(!window.BaziEngine)showError('排盘功能暂时无法启动，请刷新页面后重试；如果仍无法使用，请联系维护者。');});
   }

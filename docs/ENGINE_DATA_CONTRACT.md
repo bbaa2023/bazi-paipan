@@ -626,8 +626,9 @@ P1 第一批应接入：
 ### 18.1 页面状态
 
 - `selectedLuckIndex`：用户当前选中用于关系对照的大运序号，取值只能来自 `lastLuck.pillars[].index`；`null` 表示不指定大运。
-- `selectedAnnualYear`：用户当前选中用于关系对照的公历年份，取值范围为当前干支年及后续五年；年份资料必须通过 `yearProfile(year)` 获取。
-- 重新提交出生资料并成功排盘时，两项选择状态都重置：大运优先选中 `lastLuck.current.pill.index`（若为空则为 null）；流年重置为北京时间立春口径确认的当前干支年。
+- `selectedAnnualYear`：用户当前选中用于关系对照的公历年份。已选大运时，取值范围为该步大运的 `startYear..endYear`（来自 `computeLuckPillars()`）；未选大运或大运不可用时，退回北京时间立春口径的当前干支年起十年。年份资料必须通过 `yearProfile(year)` 获取。
+- `selectedMonthOrdinal`：用户当前选中用于关系对照的节月序号，取值只能来自所选流年 `yearProfile(year).months[].ordinal`（1–12）；切流年或大运时重置为 1。
+- 重新提交出生资料并成功排盘时，三项选择状态都重置：大运优先选中 `lastLuck.current.pill.index`（若为空则为 null）；流年重置为北京时间立春口径确认的当前干支年，并夹取到所选大运的十年范围内；流月重置为第 1 节月。
 - 切换选择器只更新页面关系上下文，不重新计算 `lastChart`、`lastLuck`、起运时间或四柱。
 
 ### 18.2 当前值与选中值
@@ -635,15 +636,17 @@ P1 第一批应接入：
 - `lastLuck.current.pill` 是引擎按 `today` 日期计算的当前大运步。
 - `selectedLuckIndex` 是用户选择用于关系对照的大运步；可与当前步不同。不得把用户所选未来/过去大运标成“当前大运”。
 - 当前流年由北京时间和立春边界确定；`selectedAnnualYear` 是关系对照所选流年。选中年份不改变当前流年定义。
-- 关系参与者的 layer/label 应使用“所选大运”“所选流年”等中性标签；只有选中项恰好等于当前项时，才可附加当前标记。
+- 流月只按所选流年的节令月序列定位；引擎未返回精确交节时刻，因此不生成“当前流月”标记，也不把节月序号当公历月份。
+- 关系参与者的 layer/label 应使用“所选大运”“所选流年”“所选流月”等中性标签；只有选中项恰好等于当前项时，才可附加当前标记。
 
 ### 18.3 缺失与边界
 
 - 性别未指定或大运计算失败时，`lastLuck` 可能为空；不得生成虚构选项或默认男性大运。
 - 当前大运为空时，选择状态保持 null；用户可从引擎真实返回的 `pillars[]` 中手动选择某一步。
-- 未指定大运时，关系对象集合不加入大运；本命与所选流年关系仍可计算。
-- 流年基准无法确认时，不能生成默认流年选择；应保留错误提示并跳过流年对象。
-- 选择器的值只允许来自当前命盘对应的大运列表/流年范围，不能跨命盘沿用旧选择。
+- 未指定大运时，关系对象集合不加入大运；本命与所选流年、流月关系仍可计算；流年范围退回当前年起十年。
+- 流年基准无法确认时，不能生成默认流年选择；应保留错误提示并跳过流年、流月对象。
+- 所选流年未返回 `months` 时，不生成流月选项；页面显示“流月不可用”，关系页跳过流月参与对象。
+- 选择器的值只允许来自当前命盘对应的大运列表/流年范围/节月列表，不能跨命盘沿用旧选择。
 
 
 ## 19. P2 第二批：选中时间层资料展示契约
@@ -652,16 +655,19 @@ P1 第一批应接入：
 - 大运摘要字段为引擎真实返回的步序、干支、年份标签、虚岁范围、天干/地支十神、藏干和十二长生。字段缺失时显示“—”，不得自行推算。
 - 流年摘要必须通过 `yearProfile(selectedAnnualYear)` 取得；天干十神以本命日主调用 `tenGodOf`，不得改变日主参照。
 - 流年十二节月必须取同一个所选年份的 `yearProfile(selectedAnnualYear).months`；不能继续固定读取当前年份。
-- 选择状态、摘要卡片、年度卡片高亮和关系页参与对象必须共享同一页面状态；不得出现摘要年份与关系计算年份不一致。
+- 流月摘要读取同一个所选流年的 `months[]`，字段为 `ordinal`、`jie`、`month`、`ganzhi`、`stem`、`branch`；藏干用 `branchProfile(branch).hidden`，纳音用 `nayinOf(ganzhi)`。
+- 选择状态、摘要卡片、年度卡片高亮、节月高亮和关系页参与对象必须共享同一页面状态；不得出现摘要年份与关系计算年份不一致。
 - 引擎未返回所选年份完整资料时，显示不可用提示，不生成伪造节月或五行资料。
 
 
 ## 20. P2 第三批：时间轴卡片选择契约
 
 - 大运卡片只能提交当前 `lastLuck.pillars[]` 中真实存在的 `index`；前端再次校验索引后才更新 `selectedLuckIndex`。
-- 流年卡片只能提交当前北京时间立春基准起连续六年范围内的整数年份；更新前再次校验范围。
-- 卡片、下拉框、所选摘要、关系页参与对象必须共享 `selectedLuckIndex` / `selectedAnnualYear`，禁止另设卡片私有状态。
-- 选择大运不重置流年；选择流年不重置大运；本命四柱始终不变。
+- 流年卡片只能提交当前所选大运十年范围（`startYear..endYear`）内的整数年份；未选大运时退回当前北京时间立春干支年起十年。更新前再次校验范围。
+- 流月卡片只能提交所选流年 `months[]` 中真实存在的 `ordinal`；更新前再次校验。
+- 卡片、下拉框、所选摘要、关系页参与对象必须共享 `selectedLuckIndex` / `selectedAnnualYear` / `selectedMonthOrdinal`，禁止另设卡片私有状态。
+- 选择大运会把流年对齐到该步大运的十年范围（当前年落入该范围时保留当前年，否则夹取到最近的边界年份），并把流月重置为第 1 节月；选择流年只重置流月，不改变大运；本命四柱始终不变。
+- 未来或过去的大运、流年不得标成“当前”；“当前”标记只用于 `isCurrent` 为真且与当前北京时间口径一致的对象。
 - 时间轴卡片采用原生 `button`，通过 `aria-pressed` 暴露选择状态；不以普通 `div` 绑定点击替代键盘可访问交互。
 - 卡片事件由 tab 内容容器委托处理，避免每次 `renderTab()` 重绘时重复注册父级事件。
 
@@ -670,18 +676,19 @@ P1 第一批应接入：
 
 - 本命参与对象定位键为 `pillar-year/month/day/time`；未知时辰不生成时柱定位入口。
 - 大运关系对象必须携带真实 `selectedLuck.index`；定位前校验该索引仍存在于当前 `lastLuck.pillars[]`，随后同步选择状态并打开大运详情。
-- 流年关系对象必须携带当前参与的 `selectedAnnualYear`；定位前校验它仍在北京时间当前干支年起连续六年范围内，随后同步选择状态并打开流年详情。
+- 流年关系对象必须携带当前参与的 `selectedAnnualYear`；定位前校验它仍在当前所选大运十年范围内（未选大运时为当前年起十年），随后同步选择状态并打开流年详情。
+- 流月关系对象必须携带当前参与的 `ordinal`；定位前校验所选流年的 `months[]` 仍包含该序号，随后同步选择状态并滚动到对应节月卡片。
 - 两两关系卡片的参与对象标签、三合/三会成员来源标签均指向同一个参与对象模型；不得只展示来源文字而无法定位。
 - 定位动作只改变当前详情标签、所选时间层状态和页面滚动位置，不改变命盘四柱与引擎计算结果。
 
 
 ## 22. P2 第五批：关系分类契约
 
-- 关系分类只依据参与对象 ID 类型，不依据关系名称或干支值推断：两个 `natal-*` 对象归入本命内部；本命对象与 `luck-selected` 归入本命与大运；本命对象与 `annual-selected` 归入本命与流年；`luck-selected` 与 `annual-selected` 归入大运与流年。
+- 关系分类只依据参与对象 ID 类型，不依据关系名称或干支值推断：两个 `natal-*` 对象归入本命内部；`natal-*` 与 `luck-selected` 归入本命与大运；`natal-*` 与 `annual-selected` 归入本命与流年；`luck-selected` 与 `annual-selected` 归入大运与流年；`month-selected` 与本命、大运、流年分别归入本命×流月、大运×流月、流年×流月。
 - 分类不改变 `stemRelation`、`branchRelations` 的调用参数、返回值或命中规则；一对对象命中的天干与地支关系仍合并显示在同一关系卡片中。
 - 总览计数等于各分类内有命中关系的对象对数量；无命中关系的对象对不计数、不生成空关系卡片。
 - 三合/三会组合独立计数，不计入两两关系数量；仅按当前参与对象实际地支成员是否齐备展示。
-- 总览入口只导航到已有非空分类；零项分类禁用。分类跳转不改变当前所选大运、流年或命盘数据。
+- 总览入口只导航到已有非空分类；零项分类禁用。分类跳转不改变当前所选大运、流年、流月或命盘数据。
 
 
 ## 20. P2 第六批：干支关系解释的数据依据（2026-11-03）
@@ -694,3 +701,32 @@ P1 第一批应接入：
 - 解释层不得自行推导合化、吉凶、应事或强弱；没有可靠字段时退回客观规则名称。
 
 - P2 关系说明补充：引擎 PUNISH_GROUPS 注释明确指出寅巳申、丑戌未两组的刑名存在流派异文（恃势之刑/无恩之刑名称互换）；branchRelations() 只返回当前 kind，不返回 note，因此页面提示属于对随附规则表注释的转述，不应误称为接口直接返回字段。
+
+
+## 23. P3 岁运细盘与流月联动契约（2026-12-05）
+
+### 23.1 唯一状态源
+
+- `assets/app.js` 内的 `selectedLuckIndex` / `selectedAnnualYear` / `selectedMonthOrdinal` 是主页面唯一的时间选择状态；`renderLuck()`、`renderAnnual()`、`renderRelations()`、`renderLayerLinkage()` 与岁运细盘都从这组状态读取。
+- 页面通过 `window.BaziApp` 暴露只读与选择接口：`getState()`、`getTimeline()`、`selectLuck()`、`selectAnnual()`、`selectMonth()`、`subscribe()`。装饰脚本不得再读取出生表单或自行调用 `computeBazi()` / `computeLuckPillars()` 生成第二套结果。
+- `selectLuck/Annual/Month` 在更新状态前校验取值仍在当前命盘实际返回的列表中；校验失败返回 `false` 且不改变页面。
+- 每次选择后统一执行 `normalizeTimelineSelection()` → `renderTab()` → `notifyTimeline()`；细盘、关系页与标签页在同一帧内看到同一状态。
+
+### 23.2 细盘字段来源
+
+- 细盘列为`大运 / 流年 / 流月 / 本命四柱`，由 `getTimeline().columns` 提供；本命时柱在未知时辰时不出列。
+- 大运列取 `lastLuck.pillars[]` 中与 `selectedLuckIndex` 匹配的对象：`ganzhi`、`yearLabel`、`startAgeSui/endAgeSui`、`stemTenGod.god`、`hideGan`、`naYin`、`isCurrent`。
+- 流年列取 `yearProfile(selectedAnnualYear)`：`year`、`ganzhi`、`stem/branch`、`nayin`；藏干经 `branchProfile(branch).hidden`，十神经 `tenGodOf(dayMaster, stem)`。
+- 流月列取同一 `yearProfile(...).months[]` 中与 `selectedMonthOrdinal` 匹配的项：`ordinal`、`jie`、`month`、`ganzhi`；其余字段按流年同法派生。
+- `isCurrent` 只由引擎的当前大运标记与北京时间当前干支年决定；流月不设当前标记。
+
+### 23.3 三层轨迹与范围
+
+- 大运轨迹使用 `lastLuck.pillars[]`；流年轨迹使用所选大运的 `startYear..endYear`（未选大运时为当前干支年起十年）；流月轨迹使用所选流年的 `months[]`（12 项）。
+- 轨迹项同时携带 `isSelected` 与 `isCurrent`，两者独立渲染：选中用金色描边，当前用红色角标；不得用同一个 class 表达两种含义。
+- 点击轨迹调用 `BaziApp.select*()`，不直接改 DOM；细盘自身不监听 `MutationObserver`。
+
+### 23.4 已知限制
+
+- `yearProfile(year).months` 只提供节令名称与月建序号，没有十二交节的精确时刻，因此页面不判断“当前流月”，也不把节月序号映射到公历月份边界。
+- 本次范围止于流月；流日、流时未实现，不得在文案或文档中声称已支持。

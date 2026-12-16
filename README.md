@@ -1,203 +1,138 @@
-# bazi-paipan｜独立八字排盘站
+# 乾元排盘
 
-> **线上部署唯一来源：`main` 分支。**
->
-> 线上地址：<https://bazi.xiulian.lat/>
-> GitHub：<https://github.com/bbaa2023/bazi-paipan>
+![乾元排盘](assets/icons/icon-192.png)
 
-这是独立静态前端站点，与 Halo 主程序分离。部署在 VPS1 宝塔站点目录 `/www/wwwroot/bazi.xiulian.lat`，浏览器在本地加载脚本并完成排盘。VPS2 / OpenCode 不参与该站点的线上运行，也不通过 Halo MCP 修改这里的文件。
+> 本地优先、可离线安装的四柱八字排盘 PWA —— 纯前端计算，出生资料不上传、不保存命盘。
 
----
-
-## 1. 分支说明：以后不要混用
-
-| 分支 | 用途 | 是否部署到线上 |
-|---|---|---|
-| `main` | 当前正式开发主线，也是线上唯一发布分支 | **是** |
-| `backup/pre-fuyang-panel-2026-11-01` | 2026-11-01 扶抑面板改造前的安全备份点 | 否，仅用于对照/恢复 |
-| `feat/gold-theme-customer-ui` | 独立的金色主题 UI 试验分支，与 main 已分叉 | 否，未经审查不可部署 |
-
-### 当前分支关系（GitHub 实际查询）
-
-- 默认分支：`main`。
-- 备份分支 `backup/pre-fuyang-panel-2026-11-01` 指向提交 `dd2a203b26e366ddb4337bf1ee0c2d102c14a399`。
-- 当前 main 在该备份点之后前进了 16 个提交；比较结果显示这段差异涉及 `assets/app.js`、`assets/style.css`、`index.html`。
-- `feat/gold-theme-customer-ui` 与 main 已经分叉，不能把它当成 main 的“最新版本”，也不要在宝塔上切换到它。
-- 本轮没有执行回滚、合并分支或切换线上分支。
-
-**操作原则：** 日常修改只在 `main` 上完成；备份分支只读保留；主题试验分支先不合并。任何回滚先比较提交和文件差异，不直接执行 `git reset --hard`。
+**线上演示：** <https://bazi.xiulian.lat/>
+**GitHub：** <https://github.com/bbaa2023/bazi-paipan>
 
 ---
 
-## 2. 文件地图：一个模块到底改哪里
+## 简介
 
-| 文件/目录 | 负责内容 | 修改规则 |
-|---|---|---|
-| `index.html` | 页面骨架、出生信息表单、结果容器、CSS/JS 引用及版本号 | 只在确实需要调整页面结构或静态资源版本号时修改 |
-| `assets/app.js` | 页面交互、排盘调用、各模块 HTML 渲染 | 具体功能按函数定位；避免整文件覆盖 |
-| `assets/style.css` | 全站布局、颜色、卡片、响应式样式 | 优先追加有模块前缀的样式，避免影响其他区域 |
-| `vendor/lunar.js` | 本地历法依赖 | 非必要不改 |
-| `vendor/bazi-engine.web.js` | 上游 BaZi Engine 浏览器 bundle | 不在普通 UI 迭代中修改；引擎升级需单独评估和测试 |
-| `vendor/LICENSE.bazi-engine` | 上游引擎许可证 | 必须保留 |
-| `docs/BAOTA_DEPLOY.md` | VPS1 宝塔部署与更新说明 | 部署流程变更时同步维护 |
-| `docs/CURRENT_FEATURE_AUDIT.md` | 功能盘点、接口接入情况和已知限制 | 模块功能变更后更新 |
-| `docs/ACCURACY_TEST_CASES.md` | 排盘准确性和浏览器回归测试用例 | 新增/修复历法逻辑时更新 |
+乾元排盘是一个面向八字学习与日常排盘使用的纯静态 Web 应用：输入出生信息后，在浏览器本地完成四柱排盘、藏干十神、纳音、五行分布、旺衰喜忌、干支关系、大运流年与神煞等资料整理。全部计算在本地完成，不接入后端模型、不保存命盘、不向第三方发送出生信息。
 
-### 五行能量 / 扶抑法面板
+工具集另提供合盘、嫁娶择日、六十四卦、八宅命卦、姓名五行、每日干支与万年历等传统历法对照工具。
 
-**面板的 JS 入口：** `assets/app.js` → `renderOverview()`。
+---
 
-**面板的 CSS：** `assets/style.css` → 搜索 `.fy-final`。当前面板样式使用 `.fy-final` 前缀，原则上只影响五行能量面板。
+## 功能特性
 
-该面板所在页面容器是 `index.html` 中的 `#overview-panel`。排盘后由既有渲染流程调用 `renderOverview()`，生成五行能量面板。
+### 本命排盘
 
-后续如果只调整：
-- 五行行列、十神、阵营徽章、结论卡、用神/忌神卡、行动建议的外观：改 `assets/style.css` 的 `.fy-final...` 规则。
-- 面板内显示的文字拼接：只定位修改 `renderOverview()`。
-- 五行数值、十神关系、旺衰判断：这属于计算/判断逻辑，必须先提出明确需求并核对引擎接口，不可在纯视觉迭代中顺手改动。
+- 四柱干支、阴阳五行、十神、纳音，按柱位对齐
+- 藏干与藏干十神、主中余气
+- 五行分布（多口径统计，数量多少不直接等同旺衰）
+- 十二长生、神煞扫描（按命中柱位归类；未知时辰不产生时柱神煞）
 
-**重要：** `得令/得根/得势`、五行阵营比例、引擎旺衰结论不是同一个概念。界面文案必须明确区分“引擎给出的旺衰结果”和“前端按五行统计做的辅助展示”，不能把辅助比例冒充引擎评分。
+### 旺衰喜忌用神（子平法口径）
 
-### 其他页面模块
+- 身旺 / 身弱结论与阈值刻度，首屏给结论、细节折叠呈现
+- **逐字力量计分表**：帮扶 / 克泄耗逐条拆解，可追溯每个字的来源与权重
+- **扶抑路线**：帮扶 / 克泄耗方向参考
+- **喜忌四分层**：用神、喜神、忌神、闲神
+- **月令格局根气**：本气定格 + 透干 + 八格归类
 
-`assets/app.js` 中的主要渲染函数可用以下命令快速定位：
+### 干支关系可视化
+
+- **四节点连线图**：天干 / 地支各一圆牌，细金线连接，天干圆牌挂十神标注
+- **整柱关系**：盖头 / 截脚 / 反吟 / 伏吟
+- 原局四柱两两关系，按天干 / 地支 / 整柱三层归类
+
+### 岁运联动
+
+- 大运、流年、流月对照，可选择参与对比的时间柱位
+
+### AI 指令拼装（纯前端）
+
+- 按场景拼装排盘提示词，一键复制到剪贴板；站内不调用大模型、不出解读结论，仅生成可自行粘贴的资料模板。
+
+### 工具集
+
+- 合盘、嫁娶择日、六十四卦、八宅命卦、姓名五行、每日干支
+- 万年历：农历 / 干支 / 生肖 / 节气 / 节日 / 冲煞基础对照
+
+### 体验与安装
+
+- 响应式布局，手机与桌面均可读、可点击
+- 深色 / 浅色主题切换
+- PWA：可添加到主屏、Service Worker 预缓存、离线兜底
+
+---
+
+## 隐私与合规边界
+
+- 出生资料仅用于当前浏览器本地计算，不写入云端、不跨设备同步。
+- 站内不接入大模型或第三方排盘 API，不保存历史命盘。
+- 干支关系、神煞、择日、历法对照均为传统结构资料与民俗参考；本站不排日宜忌、不据此断言吉凶或现实事件。
+- 未知时辰不补时柱、不猜测；前端规则层不冒充引擎尚未实现的判断。
+
+---
+
+## 技术栈
+
+- 纯静态 HTML / CSS / JavaScript，**无后端、无构建步骤、无运行时依赖**。
+- 本地历法：`vendor/lunar.js`；排盘引擎：上游 [bazi-atlas/bazi-engine](https://github.com/bazi-atlas/bazi-engine) 浏览器 bundle（`vendor/bazi-engine.web.js`），许可证见 `vendor/LICENSE.bazi-engine`。
+- Service Worker 预缓存全站资源；`manifest.webmanifest` 提供 PWA 安装清单。
+- 不需要 Node 常驻服务、Docker 或第三方云服务即可运行。
+
+---
+
+## 本地预览
+
+无需安装任何依赖：
 
 ```bash
-grep -nE 'function (renderOverview|renderTwelveStages|render|drawPillars)' assets/app.js
+# 在项目根目录启动本地静态服务
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
-- `drawPillars()`：本命四柱卡片。
-- `renderOverview()`：五行能量与扶抑法总览。
-- `renderTwelveStages()`：十二长生。
-- 其他标签页内容由 `renderTab()` 及其相关渲染逻辑处理；改动前先在当前文件中搜索实际函数名，不要凭印象猜文件位置。
+浏览器打开 <http://127.0.0.1:8000/>。
+
+> Service Worker 与离线能力需要通过 http 服务访问；直接双击打开 `index.html` 时，部分缓存与安装能力可能不可用。
 
 ---
 
-## 3. 当前 main 的五行面板改造记录
+## 项目结构（精简文件地图）
 
-以下提交记录来自 GitHub 的 main 分支提交历史：
-
-| 提交 | 内容 |
+| 文件 / 目录 | 负责内容 |
 |---|---|
-| `f78e25b` | 将五行能量模块改造成子平扶抑判断面板 |
-| `488cae5` | 追加扶抑面板样式 |
-| `b0dcb71` | 按完整实现替换 `renderOverview()` |
-| `c78a545` | 按面板实现追加样式 |
-| `d4ef03a` | 对齐函数格式 |
-| `6ad2c66` | 清理重复注释 |
-| `a9415f6` | 修复总览面板渲染并清理旧标记 |
-| `94825de` | 五行总览改为彩色帮扶分析卡片 |
-| `66d9af0` | 更新相关面板脚本 |
-| `0d12d8b` | 刷新总览渲染标记 |
-| `3f4edb9` | 更新 CSS/JS 静态资源缓存版本号 |
-| `587574c`、`cc27bcb` | 扶抑面板第一轮结构/样式调整 |
-| `aba6c5f`、`35c31c3` | 因果表、结论依据、卡片与建议区视觉微调 |
-
-以上短 SHA 仅用于快速识别；以 GitHub 页面显示的完整 SHA 和文件内容为准。
-
-### 当前线上版本需要特别核对的地方
-
-最近一次静态资源版本号更新提交 `3f4edb9` 早于后续 app.js / style.css 修改。当前 `index.html` 中引用仍是：
-
-- `assets/style.css?v=20261101d`
-- `assets/app.js?v=20261101d`
-
-但这两个文件在该版本号提交之后又有更新。因此，**当前 main 存在“文件内容已更新、URL 查询版本号未随之更新”的情况**。这会让浏览器或中间缓存继续复用旧的 CSS/JS 文件，不能简单排除缓存因素。
-
-下一次发布静态资源修改时，必须同时检查 `index.html` 的 CSS/JS 查询版本号；每次改动对应资源后更新版本号（例如递增到新的唯一标记），并把这项检查纳入提交验收。不能只提交 CSS/JS 而漏掉资源版本号。
+| `index.html` | 排盘主页面骨架、出生信息表单、结果容器、静态资源引用与版本号 |
+| `tools.html` | 工具集页面（合盘、择日、卦、命卦、姓名五行、每日干支、万年历） |
+| `assets/app.js` | 主页面交互、排盘调用、各模块 HTML 渲染 |
+| `assets/tools.js` | 工具集交互与历法对照渲染 |
+| `assets/style.css` | 全站布局、颜色、卡片、响应式与旺衰面板样式 |
+| `assets/style-dark.css` | 深色主题变量映射与组件覆盖 |
+| `vendor/lunar.js` | 本地历法依赖 |
+| `vendor/bazi-engine.web.js` | 上游排盘引擎浏览器 bundle（普通 UI 迭代不修改） |
+| `sw.js` | Service Worker：预缓存清单、离线兜底、旧缓存清理 |
+| `manifest.webmanifest` | PWA 安装清单（名称、图标、启动页、快捷方式） |
+| `assets/pwa.js` | 注册 SW、主题色同步、安装按钮与 iOS 引导 |
+| `scripts/check-pwa-versions.js` | 发布前自检：比对 HTML 的 `?v=` 与 `sw.js` 清单、图标与文件存在性 |
+| `docs/` | 部署、PWA、功能盘点、回归测试与变更记录等文档 |
 
 ---
 
-## 4. 从 GitHub 下载 / VPS1 更新
+## 部署与维护纪律
 
-### 首次部署
+- **线上唯一发布分支：`main`**。备份分支与主题试验分支只读保留，未经审查不得直接部署到线上。
+- 改动 CSS / JS 后必须三处同步：HTML 引用的 `?v=`、`sw.js` 的 `PRECACHE` 条目、`CACHE_VERSION`；跨页共享资源版本号必须一致。
+- 发布前运行 `node scripts/check-pwa-versions.js`，退出码为 1 不可上线。
+- 部署后 `sw.js` 与 `manifest.webmanifest` 必须设置 `no-cache`。
+- 引擎算法属上游 `vendor`，普通 UI 迭代不改动；从格 / 专旺 / 化气、合化成败、合化旺衰修正、通根深浅量化等属远期引擎缺口，前端不冒充实现。
 
-首次部署说明见 [docs/BAOTA_DEPLOY.md](docs/BAOTA_DEPLOY.md)。站点目录必须独立于 Halo。
-
-### 已经部署过的站点：只更新 main
-
-在 VPS1 SSH 终端执行：
-
-```bash
-cd /www/wwwroot/bazi.xiulian.lat
-git status
-git branch --show-current
-git pull --ff-only origin main
-```
-
-执行前必须确认：
-- 当前目录确实是 `/www/wwwroot/bazi.xiulian.lat`；
-- 当前分支是 `main`；
-- `git status` 没有未提交的本地修改。
-
-如果当前分支不是 `main`，或者工作区不是干净状态，**先停止，不要直接 pull、reset 或切换分支**，把终端输出发给维护者核对。
-
-### 核对服务器实际版本
-
-```bash
-cd /www/wwwroot/bazi.xiulian.lat
-git branch --show-current
-git rev-parse HEAD
-git log -1 --oneline
-```
-
-将 `git rev-parse HEAD` 的完整 SHA 与 GitHub main 最新提交比较。两者一致，才表示服务器代码已更新到该提交。
-
-### 浏览器实际加载版本
-
-打开排盘页面，按 F12 → Network：
-1. 勾选 Disable cache 后刷新；
-2. 查看 `assets/app.js?v=...` 和 `assets/style.css?v=...`；
-3. 确认请求返回成功，且 URL 查询版本号与当前 `index.html` 一致；
-4. Console 检查是否有 JS 错误；
-5. 使用固定测试命盘检查五行能量面板。
-
-仅看到 Git pull 成功，不代表浏览器已经加载了新资源；仅看到页面能打开，也不代表新 JS/CSS 已经生效。
-
----
-
-## 5. 后续修改与发布纪律
-
-每次任务按这个顺序：
-
-1. **先读当前 main 文件**，确认当前函数、CSS 选择器、资源版本号和最新提交，不从旧聊天记录或旧代码片段直接覆盖。
-2. 明确本次允许改动的文件和函数；用户限定范围时严格遵守。
-3. 小范围修改，优先局部补丁，不整文件重写。
-4. 对比改动文件，确认没有误改其他模块。
-5. 做可执行的静态检查；若没有真实浏览器环境，必须明确说明“未做浏览器实测”。
-6. 若修改了 `assets/app.js` 或 `assets/style.css`，同时检查并更新 `index.html` 对应资源版本号。
-7. 提交到 `main`，记录完整 commit SHA。
-8. 用户在 VPS1 拉取后，核对服务器 HEAD 与 GitHub main 一致，再做浏览器验收。
-
-### 禁止事项
-
-- 不要把 `feat/gold-theme-customer-ui` 当成线上分支。
-- 不要把 `backup/pre-fuyang-panel-2026-11-01` 当成最新代码下载。
-- 不要在未比较差异前合并、重置或回滚分支。
-- 不要在没有明确授权时改动 `vendor` 引擎文件。
-- 不要把前端五行比例重新解释成引擎旺衰分数。
-- 不要只改 CSS/JS 而忘记检查 `index.html` 的缓存版本号。
-- 不要声称完成了浏览器实测，除非确实在目标浏览器和实际命盘上验证过。
-
----
-
-## 6. 本地引擎与隐私边界
-
-- 本项目使用仓库内的 `vendor/lunar.js` 与 `vendor/bazi-engine.web.js`。
-- 正常排盘不需要 Node 常驻服务、Docker 或第三方排盘 API。
-- 出生资料用于当前浏览器本地计算；不要添加会把出生日期、时辰、经纬度发送到外部服务的代码。
-- 上游引擎来源：[bazi-atlas/bazi-engine](https://github.com/bazi-atlas/bazi-engine)。
-- 必须保留 `vendor/LICENSE.bazi-engine` 和 bundle 原始版权声明。
-
-## 7. 相关文档
+### 相关文档
 
 - [宝塔部署说明](docs/BAOTA_DEPLOY.md)
+- [PWA 封装与缓存维护](docs/PWA_PLAN.md)
 - [当前功能盘点](docs/CURRENT_FEATURE_AUDIT.md)
 - [排盘准确性回归测试](docs/ACCURACY_TEST_CASES.md)
+- [变更记录](docs/CHANGELOG_AGENT.md)
+- [知识库导航规范](docs/KNOWLEDGE_BASE_INFORMATION_ARCHITECTURE.md)
 
+---
 
-### 知识库规划
+## 许可证与归属
 
-- [知识库信息架构与排盘导航规范](docs/KNOWLEDGE_BASE_INFORMATION_ARCHITECTURE.md)
-
-知识库是独立于排盘页面的静态资料区域；在页面框架实际开发前，不代表线上已经存在 `/guide/` 页面。
+本项目前端代码按仓库现状提供。上游排盘引擎版权归原作者所有，见 `vendor/LICENSE.bazi-engine`；使用时不得移除原始版权声明与许可证文件。
