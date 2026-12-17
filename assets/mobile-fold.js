@@ -113,7 +113,7 @@
   /* ---------- 「作用关系」分组折叠 ----------
 
      注意：这一块 DOM 由 assets/layout-p13.js 的 renderRelations 生成
-     （section.sy-relations > .sy-rel-group > .sy-rel-pairs / .sy-rel-combos），
+     （section.sy-relations > .sy-rel-group > .sy-rel-items / .sy-rel-combos），
      **不是** app.js 里同名的 renderRelations。改选择器前先确认来源。
 
      每组默认只留前 2 张配对卡，其余收进「展开其余 N 项」。
@@ -126,8 +126,12 @@
     return head ? head.textContent.trim() : '';
   }
 
+  function relList(section) {
+    return section.querySelector('.sy-rel-items, .sy-rel-combos');
+  }
+
   function setupRelation(section) {
-    var list = section.querySelector('.sy-rel-pairs, .sy-rel-combos');
+    var list = relList(section);
     if (!list) return;
 
     var items = Array.prototype.slice.call(list.children);
@@ -157,7 +161,7 @@
   }
 
   function paintRelation(section, folded) {
-    var list = section.querySelector('.sy-rel-pairs, .sy-rel-combos');
+    var list = relList(section);
     if (!list) return;
     var items = Array.prototype.slice.call(list.children);
     for (var i = 0; i < items.length; i++) {
@@ -176,7 +180,7 @@
   }
 
   function restoreRelations() {
-    Array.prototype.forEach.call(document.querySelectorAll('.sy-rel-pairs > *, .sy-rel-combos > *'), function (c) {
+    Array.prototype.forEach.call(document.querySelectorAll('.sy-rel-items > *, .sy-rel-combos > *'), function (c) {
       c.style.display = '';
     });
     Array.prototype.forEach.call(document.querySelectorAll('.rel-fold-btn'), function (b) { b.remove(); });

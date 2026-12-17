@@ -118,7 +118,7 @@
   var hourLabel = ctrl('hour').closest('label');
   var minuteLabel = ctrl('minute').closest('label');
   [birthLabel, hourLabel, minuteLabel].forEach(function (lb) { if (lb) lb.classList.add('p17-hidden'); });
-  // 分允许留空表示“未知”；原生控件隐藏后不再参与浏览器必填校验。
+  // 时辰未知时分钟随之为空；时辰已知时分钟必须为 0–59（避免“12:未知”被当成 12:00）。
   var minuteCtrl = ctrl('minute');
   if (minuteCtrl) minuteCtrl.removeAttribute('required');
 
@@ -181,7 +181,11 @@
       var b = ['unknown']; for (var h = 0; h <= 23; h++) b.push(h);
       return b;
     }
-    if (key === 'mi') { var c = ['unknown']; for (var x = 0; x <= 59; x++) c.push(x); return c; }
+    if (key === 'mi') {
+      // 分钟列：仅当时辰为“未知”时保留「未知」；时辰已知时只提供 0–59。
+      if (state.h == null) return ['unknown'];
+      var c = []; for (var x = 0; x <= 59; x++) c.push(x); return c;
+    }
     // 日：按当前年/月给天数
     if (state.cal === 'lunar') {
       var ld = []; var lmax = daysInLunar(state.ly, state.lm);
@@ -192,7 +196,7 @@
   }
   function currentVal(key) {
     if (key === 'h') return state.h == null ? 'unknown' : state.h;
-    if (key === 'mi') return state.mi == null ? 'unknown' : state.mi;
+    if (key === 'mi') return state.h == null ? 'unknown' : (state.mi == null ? 0 : state.mi);
     if (state.cal === 'lunar') {
       if (key === 'y') return state.ly;
       if (key === 'm') return state.lm;
@@ -204,9 +208,14 @@
     if (key === 'h') {
       state.h = (v === 'unknown' ? null : v);
       if (state.h == null) state.mi = null; // 时辰未知时，分也按未知处理
+      else if (state.mi == null) state.mi = 0; // 时辰已知时，分钟默认 00
       return;
     }
-    if (key === 'mi') { state.mi = (v === 'unknown' ? null : v); return; }
+    if (key === 'mi') {
+      if (state.h == null) { state.mi = null; return; }
+      state.mi = (v === 'unknown' ? 0 : v);
+      return;
+    }
     if (state.cal === 'lunar') {
       if (key === 'y') state.ly = v;
       else if (key === 'm') state.lm = v;
@@ -281,6 +290,10 @@
 
   function renderCol(key) {
     var list = colLists[key];
+    if (key === 'mi') {
+      if (state.h == null) state.mi = null;
+      else if (state.mi == null) state.mi = 0;
+    }
     var values = colValues(key);
     var cur = currentVal(key);
     // 年月切换后日期越界：收敛到该月最后一天，而不是跳回 1 日。

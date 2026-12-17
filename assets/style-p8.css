@@ -27,10 +27,6 @@
   transition: background .2s ease, border-color .2s ease;
 }
 .ps-pillar:hover { background: rgba(255,255,255,.9); }
-.ps-pillar.ps-day {
-  border-color: #cdb789;
-  background: linear-gradient(180deg, rgba(205,183,137,.26), rgba(190,160,90,.12));
-}
 .ps-label { font-size: 11px; color: #8a7f63; letter-spacing: .1em; line-height: 1; }
 .ps-gz { font-size: 22px; font-weight: 700; color: #3a3428; line-height: 1.05; font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; }
 .ps-gz-c { display: inline-block; min-width: .78em; letter-spacing: 0; }
@@ -41,7 +37,6 @@
 .ps-e-金 { color: #b08a2f; }
 .ps-e-水 { color: #1565c0; }
 .ps-e-na { color: #3a3428; }
-.ps-day .ps-gz { color: inherit; }
 .ps-god { font-size: 11px; color: #6d6250; line-height: 1; }
 
 .ps-back {

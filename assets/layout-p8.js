@@ -32,8 +32,7 @@
       var branch = chars[1] ? chars[1].textContent : '';
       var godEl = a.querySelector('.pillar-stem-god');
       var god = godEl ? godEl.textContent.trim() : '';
-      var isDay = a.classList.contains('pillar-day-master');
-      html += '<div class="ps-pillar' + (isDay ? ' ps-day' : '') + '" data-key="' + esc(key) + '" title="点击回到完整命盘">' +
+      html += '<div class="ps-pillar" data-key="' + esc(key) + '" title="点击回到完整命盘">' +
         '<span class="ps-label">' + esc(LABEL_MAP[key] || (key + '柱')) + '</span>' +
         '<strong class="ps-gz"><span class="ps-gz-c ' + psColor(GAN_ELEM[stem]) + '">' + esc(stem) + '</span><span class="ps-gz-c ' + psColor(ZHI_ELEM[branch]) + '">' + esc(branch) + '</span></strong>' +
         '<span class="ps-god">' + esc(god || '—') + '</span></div>';

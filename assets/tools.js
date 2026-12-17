@@ -28,6 +28,7 @@
     const sf = SOLAR_FESTIVALS[mo + '-' + d];
     if (sf) fests.push(sf);
     (lu.getFestivals() || []).forEach(x => { if (fests.indexOf(x) < 0) fests.push(x); });
+    const byLiChun = typeof lu.getYearInGanZhiByLiChun === 'function' ? lu.getYearInGanZhiByLiChun() : '';
     return {
       y, mo, d,
       lunar: lu.getDayInChinese(),
@@ -35,6 +36,7 @@
       dayGZ: lu.getDayInGanZhi(),
       monthGZ: lu.getMonthInGanZhi(),
       yearGZ: lu.getYearInGanZhi(),
+      yearGZByLiChun: byLiChun || lu.getYearInGanZhi(),
       sx: lu.getYearShengXiao(),
       jieqi: lu.getJieQi() || '',
       fests: fests,
@@ -56,12 +58,12 @@
       '<div class="tools-result">' +
       '<div class="tools-summary"><h3>公历 ' + safe(y) + '年' + safe(mo) + '月' + safe(d) + '日 星期' + safe(dow) + '</h3>' +
       '<p>农历：' + safe(info.yearGZ) + '年（' + safe(info.sx) + '） · ' + safe(info.lunarMonth) + '月' + safe(info.lunar) + '</p>' +
-      '<p>干支：年 ' + safe(info.yearGZ) + ' · 月 ' + safe(info.monthGZ) + ' · 日 ' + safe(info.dayGZ) + '</p></div>' +
+      '<p>干支（立春换年）：年 ' + safe(info.yearGZByLiChun) + ' · 月 ' + safe(info.monthGZ) + ' · 日 ' + safe(info.dayGZ) + '</p></div>' +
       '<div class="tools-summary"><h3>当日信息</h3>' +
       '<p>节气：' + safe(info.jieqi || '—') + '　节日：' + festival + '</p>' +
       '<p>冲煞：' + safe(info.chong || '—') + '</p>' +
       '</div>' +
-      '<p class="muted">本表为传统历法资料对照，属民俗参考；本站不排日宜忌、不据此断言当日吉凶。</p>' +
+      '<p class="muted">农历年份与生肖按春节换年，干支年按立春换年（与排盘页一致）。本表为传统历法资料对照，属民俗参考；本站不排日宜忌、不据此断言当日吉凶。</p>' +
       '</div>';
   }
 
@@ -70,25 +72,32 @@
     const today = new Date();
     const days = new Date(y, mo, 0).getDate();
     const firstDow = (new Date(y, mo - 1, 1).getDay() + 6) % 7; // 周一为首列
+    const isThisMonth = y === today.getFullYear() && mo === today.getMonth() + 1;
+    let selectedKey = isThisMonth ? (y + '-' + pad2(mo) + '-' + pad2(today.getDate())) : (y + '-' + pad2(mo) + '-01');
     let cells = '';
     for (let i = 0; i < firstDow; i++) cells += '<div class="cal-cell cal-empty"></div>';
-    let selectedKey = null;
     for (let d = 1; d <= days; d++) {
       let info;
       try { info = calendarDayInfo(y, mo, d); } catch (err) { info = null; }
-      const isToday = y === today.getFullYear() && mo === today.getMonth() + 1 && d === today.getDate();
+      const key = y + '-' + pad2(mo) + '-' + pad2(d);
+      const isToday = isThisMonth && d === today.getDate();
+      const isSelected = key === selectedKey;
       const sub = info ? (info.fests[0] || info.jieqi || info.lunar) : '';
-      cells += '<button type="button" class="cal-cell' + (isToday ? ' cal-today' : '') + '" data-cal-day="' + y + '-' + pad2(mo) + '-' + pad2(d) + '">' +
+      cells += '<button type="button" class="cal-cell' + (isToday ? ' cal-today' : '') + (isSelected ? ' cal-selected' : '') + '" data-cal-day="' + key + '" aria-pressed="' + String(isSelected) + '">' +
         '<span class="cal-num">' + d + '</span><span class="cal-sub">' + safe(sub) + '</span></button>';
-      if (isToday) selectedKey = y + '-' + pad2(mo) + '-' + pad2(d);
     }
-    if (!selectedKey) selectedKey = y + '-' + pad2(mo) + '-01';
     grid.innerHTML =
       '<div class="cal-row cal-head">' + ['一', '二', '三', '四', '五', '六', '日'].map(w => '<div class="cal-cell cal-head-cell">' + w + '</div>').join('') + '</div>' +
       '<div class="cal-row">' + cells + '</div>';
     grid.onclick = (ev) => {
       const c = ev.target.closest('[data-cal-day]');
-      if (c && grid.contains(c)) renderDayDetail(c.dataset.calDay);
+      if (!c || !grid.contains(c)) return;
+      grid.querySelectorAll('[data-cal-day]').forEach(b => {
+        const on = b === c;
+        b.classList.toggle('cal-selected', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      renderDayDetail(c.dataset.calDay);
     };
     renderDayDetail(selectedKey);
   }
@@ -320,10 +329,11 @@
       run: (form) => {
         const y = Number(form.querySelector('[name="cal-year"]').value);
         const mo = Number(form.querySelector('[name="cal-month"]').value);
-        if (!y || !mo || y < 1900 || y > 2100 || mo < 1 || mo > 12) { $('#cal-err').innerHTML = errBox('cal-err', '请填写合法的公历年份与月份。'); return; }
+        if (!Number.isInteger(y) || !Number.isInteger(mo) || !y || !mo || y < 1900 || y > 2100 || mo < 1 || mo > 12) { $('#cal-err').innerHTML = errBox('cal-err', '请填写合法的公历年份（1900–2100 的整数）与月份。'); return; }
         $('#cal-err').innerHTML = '';
         renderCalendar(y, mo);
-      }
+      },
+      autoRun: true
     }
   };
 
@@ -337,6 +347,7 @@
     const view = toolViews[tab];
     if (!view) return;
     content.innerHTML = '<div class="tools-intro"><div class="tools-intro-icon">'+safe(view.icon||'')+'</div><div><h3>'+safe(view.title||'')+'</h3><p class="muted">'+safe(view.desc||'')+'</p></div></div>' + view.form();
+    if (view.autoRun && typeof view.run === 'function') view.run(content);
   }
 
   // 标签切换

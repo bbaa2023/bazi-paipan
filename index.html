@@ -15,33 +15,33 @@
   <meta name="apple-mobile-web-app-title" content="乾元排盘">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script>try{if(localStorage.getItem('theme')!=='light')document.documentElement.classList.add('dark');}catch(e){document.documentElement.classList.add('dark');}</script>
-  <link rel="stylesheet" href="./assets/style-early.css?v=20261216a">
-  <link rel="stylesheet" href="./assets/style.css?v=20261216c">
-  <link rel="stylesheet" href="./assets/style-p8.css?v=20261105c">
-  <link rel="stylesheet" href="./assets/style-p13.css?v=20261216d">
+  <link rel="stylesheet" href="./assets/style-early.css?v=20261217e">
+  <link rel="stylesheet" href="./assets/style.css?v=20261217e">
+  <link rel="stylesheet" href="./assets/style-p8.css?v=20261217e">
+  <link rel="stylesheet" href="./assets/style-p13.css?v=20261217d">
   <link rel="stylesheet" href="./assets/style-p14.css?v=20261109c">
   <link rel="stylesheet" href="./assets/style-p15.css?v=20261115b">
   <link rel="stylesheet" href="./assets/style-p16.css?v=20261211a">
   <link rel="stylesheet" href="./assets/style-p17.css?v=20261206a">
   <link rel="stylesheet" href="./assets/style-p18.css?v=20261206c">
-  <link rel="stylesheet" href="./assets/style-dark.css?v=20261216i">
+  <link rel="stylesheet" href="./assets/style-dark.css?v=20261217e">
   <link rel="stylesheet" href="./assets/style-pwa.css?v=20261211b">
-  <link rel="stylesheet" href="./assets/style-mobile.css?v=20261216a">
+  <link rel="stylesheet" href="./assets/style-mobile.css?v=20261217d">
   <link rel="stylesheet" href="./assets/style-ai-prompt.css?v=20261216c">
   <script defer src="https://tongji.xiulian.lat/script.js" data-website-id="0f61d2b9-f6a5-48ca-97be-4540844a474d"></script>
   <script defer src="./vendor/lunar.js?v=20261024e"></script>
   <script defer src="./vendor/bazi-engine.web.js?v=20261024e"></script>
-  <script defer src="./assets/app.js?v=20261216c"></script>
-  <script defer src="./assets/layout-p8.js?v=20261105c"></script>
-  <script defer src="./assets/layout-p13.js?v=20261216c"></script>
-    <script defer src="./assets/mobile-fold.js?v=20261211d"></script>
+  <script defer src="./assets/app.js?v=20261217e"></script>
+  <script defer src="./assets/layout-p8.js?v=20261217e"></script>
+  <script defer src="./assets/layout-p13.js?v=20261217d"></script>
+    <script defer src="./assets/mobile-fold.js?v=20261217a"></script>
     <script defer src="./assets/mobile-cards.js?v=20261211a"></script>
-  <script defer src="./assets/layout-p14.js?v=20261205a"></script>
-  <script defer src="./assets/layout-p17.js?v=20261206f"></script>
+  <script defer src="./assets/layout-p14.js?v=20261217a"></script>
+  <script defer src="./assets/layout-p17.js?v=20261217a"></script>
   <script defer src="./assets/city-data.js?v=20261206a"></script>
   <script defer src="./assets/layout-p18.js?v=20261206c"></script>
   <script defer src="./assets/layout-theme.js?v=20261108c"></script>
-  <script defer src="./assets/ai-prompt.js?v=20261216b"></script>
+  <script defer src="./assets/ai-prompt.js?v=20261217g"></script>
   <script defer src="./assets/pwa.js?v=20261211b"></script>
 </head>
 <body>
@@ -75,18 +75,18 @@
       <div id="error" class="notice error" role="alert" hidden></div>
     </section>
     <section id="results" class="results" hidden>
-      <div class="section-heading result-title"><div><span class="kicker">命盘总览</span><h2>本命四柱</h2></div><div class="result-actions"><span id="chart-name" class="chart-name" hidden></span><span id="day-master" class="day-master"></span></div></div>
+      <div class="section-heading result-title"><div><span class="kicker">02 / 命盘总览</span><h2>四柱命局</h2></div><div class="result-actions"><span id="chart-name" class="chart-name" hidden></span><span id="day-master" class="day-master"></span></div></div>
       <!-- [布局规范 1/6] 左侧本命与五行主面板，右侧大运/流年摘要；详情仍由现有标签模块渲染 -->
       <div class="results-layout">
         <div class="results-primary">
           <section class="chart-frame" aria-label="四柱命盘">
-            <div class="chart-frame-top"><span>四柱命盘</span><span class="chart-seal">命</span><span>天干 · 地支 · 纳音</span></div>
+            <div class="chart-frame-top"><span>原局命盘</span><span class="chart-seal">命</span><span>天干 · 地支 · 纳音</span></div>
             <div id="pillars" class="pillars"></div>
             <div class="chart-frame-bottom"><span>年运有序</span><i></i><span>五行流转</span><i></i><span>阴阳相济</span></div>
           </section>
-          <section id="sy-timeline" class="sy-timeline" hidden aria-label="岁运时间轴"><div id="sy-body"></div></section>
-          <div id="pillars-inline" class="pillars-inline" hidden aria-hidden="true"></div>
           <div id="overview-panel" class="overview-panel" aria-live="polite"></div>
+          <section id="sy-timeline" class="sy-timeline" hidden aria-label="岁运时间轴"><div id="sy-body"></div><div id="chart-relations" class="chart-relations" hidden></div></section>
+          <div id="pillars-inline" class="pillars-inline" hidden aria-hidden="true"></div>
           <div class="module-heading"><span class="kicker">命盘详参</span><span>藏干、十神、关系与神煞明细</span></div>
           <div class="tabs" role="tablist" aria-label="命盘模块">
             <button class="tab" data-tab="details" role="tab">藏干十神</button>

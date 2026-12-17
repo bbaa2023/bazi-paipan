@@ -4,8 +4,7 @@
 
 Pure static, Chinese-language Bazi (四柱八字) site. There is no `package.json`, bundler, lint/test config, CI, or build step. Do not introduce one unless asked — deployment is a plain `git pull` of static files.
 
-- Production branch is `main` only (VPS1, `/www/wwwroot/bazi.xiulian.lat`). Never merge or deploy `backup/*` or `feat/gold-theme-customer-ui`.
-- This working copy is a plain export with no `.git`; git/deploy commands only apply in a real clone.
+- Production branch is `main` only (VPS1, `/www/wwwroot/bazi.xiulian.lat`). Never merge or deploy `backup/*` or `feat/gold-theme-customer-ui` (if those branches exist in a clone).
 
 ## Run and verify
 
@@ -18,12 +17,12 @@ python -m http.server 8000
 - **Before every deploy, run `node scripts/check-pwa-versions.js`.** It cross-checks every page's `?v=` against `sw.js` `PRECACHE`, verifies cross-page version consistency, file existence, manifest icons and `CACHE_VERSION` format. Exit code 1 means do not push. Out of scope: Nginx `no-cache` on `sw.js`, and real-device install behaviour.
 - Manual regression checklist: `docs/ACCURACY_TEST_CASES.md`. A quick smoke input is the default `1990-06-15 12:00`; the console logs full engine payloads and should show no errors.
 - `assets/layout-*.js` decorate the app **after** render via `MutationObserver`/`setTimeout`. Inspect the DOM after a tick, and exercise tab switches, not just first paint.
-- Bump the `?v=` query on every changed CSS/JS in every HTML that loads it. Shared assets appear in multiple pages: `style.css` in `index.html` and `tools.html`; `guide/assets/*` in all three `guide/*.html`. `tools.html` currently pins an older `style.css?v=` than `index.html`; keep them in sync.
-- README's cache-version strings and “guide not live yet” note are outdated. Trust the current HTML tags and files.
+- Bump the `?v=` query on every changed CSS/JS in every HTML that loads it. Shared assets appear in multiple pages: `style.css`, `style-mobile.css`, `style-pwa.css`, `pwa.js` in `index.html` / `tools.html` / `guide/*.html`; `guide/assets/*` in all three `guide/*.html`. Never let cross-page versions drift.
 
 ## Architecture
 
-- `index.html` — main chart page. Deferred script order is load-bearing: `vendor/lunar.js` → `vendor/bazi-engine.web.js` → `assets/app.js` → `assets/layout-p8/p13/p14/p17/p18.js` → `layout-theme.js`.
+- `index.html` — main chart page. Deferred script order is load-bearing: `vendor/lunar.js` → `vendor/bazi-engine.web.js` → `assets/app.js` → `layout-p8` → `layout-p13` → `mobile-fold` → `mobile-cards` → `layout-p14` → `layout-p17` → `city-data` → `layout-p18` → `layout-theme` → `ai-prompt` → `pwa`.
+- CSS quirks: `style-mobile.css` must load **last** (after `style-pwa.css` / `style-ai-prompt.css`). `style-dark.css` and `layout-theme.js` are loaded only on `index.html`; `tools.html` and the guide are light-only.
 - `assets/app.js` — one IIFE, no exports. Owns form submit/validation, engine calls (`computeBazi`, `computeFavorableElement`, `computeLuckPillars`), tab routing, and all result HTML. Key renderers: `drawPillars`, `renderOverview`, `renderDetails`, `renderRelations`, `renderShensha`, `renderLuck`, `renderAnnual`, `renderTwelveStages`, `renderSidePanels`, `renderTab`. Edit by function; avoid whole-file rewrites.
 - `assets/layout-p*.js` — independent IIFEs that patch the app's output:
   - `p8` restyles pillar cards.
@@ -32,8 +31,9 @@ python -m http.server 8000
   - `p17` replaces the date/time input with a custom picker.
   - `p18` builds the province/city picker from `assets/city-data.js` (`window.CITY_DATA`).
   - These scripts match specific IDs/classes (`#overview-panel`, `.results-primary`, `.result-title`, `#pillars`, `.fy-final-*`). Renaming markup in `app.js` silently disables the decoration.
-  - `layout-p9/p10.js` and `style-p9/p10/p15.css` are orphaned. Check the actual `<script>`/`<link>` tags before editing any `layout-p*`/`style-p*` file.
-- `tools.html` + `assets/tools.js` — separate toolset page sharing `style.css` and the engine.
+  - `layout-p9/p10.js` and `style-p9/p10.css` are orphaned (not referenced by any HTML). `style-p15.css` **is** loaded by `index.html`. Check the actual `<script>`/`<link>` tags before editing any `layout-p*`/`style-p*` file.
+- `assets/ai-prompt.js` — extra IIFE that reads the current chart only through `window.BaziApp.getTimeline()` and assembles/copies an AI prompt locally (no network/model call). Other add-ons (`layout-p13.js`, `ai-prompt.js`) rely on `window.BaziApp`; keep its export shape stable when touching `app.js`.
+- `tools.html` + `assets/tools.js` — separate toolset page sharing `style.css` and the engine. Its tool views live in `toolViews` in `tools.js`.
 - `guide/` — static knowledge base. Categories and articles are hardcoded in `guide/assets/guide.js`; adding an article means editing that data object, not a markdown/CMS file.
 - `vendor/` — upstream engine. Do not edit it or strip `vendor/LICENSE.bazi-engine` and the bundle attribution.
 - PWA shell — `manifest.webmanifest`, `sw.js` (repo root so its scope is `/`), `assets/pwa.js`, `assets/style-pwa.css`, `offline.html`, `assets/icons/`. The app is installable and fully offline; `sw.js` precaches an exact-URL list including each asset's `?v=`, and must be served with `no-cache`. Maintenance rules live in `docs/PWA_PLAN.md`.

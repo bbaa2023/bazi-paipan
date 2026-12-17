@@ -3,6 +3,222 @@
 > 本文件记录由 AI Agent 完成的代码改动，供后续模型与维护者快速定位「改了哪里、为什么改、怎么验收」。
 > 新增改动请追加到最上方，保持结构一致；每条必须写明涉及文件、精确位置与验收方式。
 
+## 2026-12-17 · 入口按钮与弹窗标题改名：「AI 指令」→「AI 解读」
+
+### 改动意图
+
+按要求把结果页操作区的入口按钮文案由「AI 指令」改为「AI 解读」，弹窗标题同步改为「AI 解读 · 按项目复制提示词」，并更新 README 对应小节标题；功能与提示词内容不变。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/ai-prompt.js` | `mountButton()` 中 `.ai-prompt-btn` 文案 `'AI 指令'` → `'AI 解读'`；`openModal()` 弹窗 `<h3>` 文案改为 `AI 解读 · 按项目复制提示词`。 |
+| `README.md` | 功能小节标题 `AI 指令拼装（纯前端）` → `AI 解读拼装（纯前端）`。 |
+| `index.html` | `ai-prompt.js` 的 `?v=20261217f` → `20261217g`。 |
+| `sw.js` | `CACHE_VERSION` `20261217g` → `20261217h`；`PRECACHE` 中 `/assets/ai-prompt.js?v=20261217f` → `?v=20261217g`。 |
+
+### 口径与边界
+
+- 仅改可见文案与版本号；提示词内容、项目分类、免责声明、复制逻辑、引擎调用与不联网/不持久化边界均未改。
+- 历史 changelog 条目保留当时的旧称，不回溯改写。
+
+### 验收
+
+- `node --check assets/ai-prompt.js`、`node --check sw.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217h`）。
+- 无头 Chrome（CDP）26/26 通过：按钮文案为「AI 解读」，弹窗标题为「AI 解读 · 按项目复制提示词」，8 个项目切换、复制反馈、390 / 360px 布局与无控制台错误均保持通过。未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · AI 指令按项目生成对应提示词 / 移除约束段 / 保留免责声明
+
+### 改动意图
+
+原「AI 指令」八个场景只在末尾替换一行 `scene.ask`，其余命盘资料与【约束】段完全相同，用户看到的提示词几乎一样。本轮改为按「全项 / 事业 / 财运 / 婚恋 / 子女 / 六亲 / 健康 / 学业」分别组织命盘资料与解读方向：从引擎与 `window.BaziApp.getTimeline()` 快照中提取各项目对应的宫位、十神分组、配偶星 / 子女星参考、神煞筛选、重点宫位关系与五行/调候数据；同时按用户要求移除【约束】段与预留占位语，保留独立的【免责声明】。仍为纯前端本地拼词与复制，不调用第三方模型、不上传出生信息。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/ai-prompt.js` | ① 重写 `SCENES`：每个项目新增 `title`、`intro`、`groups`（关联十神分组）、`palaces`（重点宫位）、`relationIds` / `relationGroup`（重点关系筛选）、`shenshaKeywords` / `shenshaPillars`（相关神煞筛选）与定制 `directions`；婚恋另加 `spouseStar`，健康加 `showWuxing`。② 新增本地派生函数：`godOf` / `hiddenOfBranch` / `tenGodPositions`（年/月/时干与各柱藏干十神归位）、`pillarDetail`（天干十神、藏干十神、纳音、十二长生）、`wuxingCountLine`、`shenshaEntries` / `shenshaText` / `filterShensha`（拆分 where 多柱位并去除查法注记）、`relationSummary` / `hitText` / `relationListLines`（输出实际两两关系与组合，支持按宫位/关系层筛选）、`luckSummary` / `annualSummary` / `monthSummary` / `luckSequenceLine`（所选大运、所选流年、流月、完整大运序列）、`spouseStarLine`。③ 重写 `buildPrompt`：统一输出四柱排盘、五行与旺衰、十神分布、岁运选择、神煞、干支关系，再输出项目专属【本项重点】与【解读方向】，末尾附【免责声明】；删除【约束】段与「后续可接入」占位语，加入「可自由发挥，不必受固定格式或条数限制」说明。④ 弹窗标题/提示/免责声明文案同步更新，切换项目时清空旧复制状态并回到预览顶部；`copyText` 保存到剪贴板逻辑不变。 |
+| `index.html` | `ai-prompt.js` 的 `?v=20261217a` → `20261217f`。 |
+| `sw.js` | `CACHE_VERSION` `20261217f` → `20261217g`；`PRECACHE` 中 `/assets/ai-prompt.js?v=20261217a` → `?v=20261217f`。 |
+
+### 口径与边界
+
+- 命盘计算字段仍全部来自引擎与同一份 `getTimeline()` 快照，新增十神/十二长生/神煞均调用 `window.BaziEngine` 公开函数；前端只做项目归类与文字组织，不改计算口径、不替外部模型下结论。
+- 各项目提示词在【本项重点】的数据与【解读方向】两层均不同；未知时辰仍为三柱并注明时柱/子女宫缺失；婚恋配偶星按性别标注为传统参考；健康与财运等方向保留不作医疗/投资建议的免责声明。
+- 已移除原【约束】段及站尾预留占位语；每份提示词末尾保留独立【免责声明】，弹窗底部同步显示免责声明。未改 `vendor/`、`window.BaziApp` 导出形状、不联网与不持久化出生数据约束不变。
+
+### 验收
+
+- `node --check assets/ai-prompt.js`、`node --check sw.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217g`）。
+- 无头 Chrome（CDP）主流程 26/26 通过：默认 `1990-06-15 12:00` 排盘后按钮挂载，弹窗 8 个项目；逐项切换后【本项重点】与【解读方向】均命中对应项目关键词，8 份提示词两两不同且重点数据块互不相同；全部包含四柱/十神/岁运/神煞/干支关系/免责声明，均无【约束】段、无「仅依据上述传统规则整理」与旧占位语；复制按钮写入内容与预览一致并显示「已复制」；切换项目清空旧状态，Esc 与关闭按钮可关闭；390px / 360px 弹窗无横向溢出、8 个标签可见、滚动预览与复制按钮在视口内、无控制台错误。另跑变体检查 5/5 通过：女命未知时辰 + `UTC+9` 提示词标注「女（坤造）」「UTC+9」「传统配偶星参考（女命以官杀为参考）」，三柱提示不出现时柱，子女项目标注时柱信息缺失；提示词无 `[object Object]` / `undefined` / `NaN`。未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · 02 四柱命局取消日柱特殊框选；手机端 390 / 360px 适配复核
+
+### 改动意图
+
+02 板块「四柱命局」里日柱此前额外带 `pillar-day-master` 类，被浅色 / 暗色样式单独加上金色双层边框、浅金底、外发光、金色标签，并在 `.pillar-stem-god`（日主）上再叠一层金框，视觉上像把日柱单独圈出来。本轮移除日柱的特殊类与全部专属样式，让四柱只保留正常的卡片边框，日柱仅通过「日柱 / 自身 / 日主」文字与自然五行色区分。同时按要求复核手机端：03 合参盘、盘头与 04 明细头筛选标签、02 四柱、全部标签页和工具页在 390px / 360px 下的布局与点击链路。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/app.js` | `renderPillars()`：删除 `const dayClass = key === 'day' ? ' pillar-day-master' : '';`，四柱统一输出 `<article id="pillar-...">` 的 `class="pillar"`；保留 `label=日柱`、`palace=自身`、`stemGod=日主` 文字与元素颜色。 |
+| `assets/layout-p8.js` | `fill()`：移除从 `.pillar-day-master` 判断 `isDay` 及给内嵌条追加 `ps-day` 类的逻辑（`#pillars-inline` 仍由 `style-p13.css` 隐藏，无可见变化）。 |
+| `assets/style-early.css` | `.pillars` 行删除 `.pillar-day-master`、`.pillar-day-master .pillar-character`、`.pillar-day-master .pillar-label` 专属边框 / 底色 / 标签色规则；模块末尾删除 `.pillar-day-master .pillar-stem-god` 金框覆盖。 |
+| `assets/style.css` | 删除 `.pillar-day-master{box-shadow:0 0 0 3px rgba(190,150,70,.18),var(--shadow-1)}`。 |
+| `assets/style-dark.css` | 删除 `html.dark .pillar-day-master` 系列暗色金框 / 金色渐变底 / 发光、`.pillar-day-master .pillar-character`、`.pillar-day-master .pillar-label`、`.pillar-day-master .pillar-stem-god` 覆盖；保留普通 `.pillar-stem-god` 暗色样式。 |
+| `assets/style-p8.css` | 删除 `.ps-pillar.ps-day` 与 `.ps-day .ps-gz` 规则。 |
+| `index.html` / `tools.html` / `sw.js` | `style-early.css`、`style.css`、`style-p8.css`、`style-dark.css`、`app.js`、`layout-p8.js` 的 `?v=` → `20261217e`（`style-early.css` / `style.css` 同步 `tools.html`）；`sw.js` `CACHE_VERSION` → `20261217f`，对应 6 条 `PRECACHE` 同步。 |
+
+### 口径与边界
+
+- 日柱不再有专属边框、底色、外发光、标签色或「日主」金框；四柱样式完全一致，日柱信息仍由卡片内「日柱 / 自身 / 日主」文字呈现。未改四柱排盘、十神、藏干、纳音、关系等任何计算与文案。
+- 手机端复核未新增规则：沿用 `assets/style-mobile.css` 已有 `@media (max-width:480px)` 规则；390 / 360px 下 02 四柱为 2 列卡片，03 合参盘 6 列直线分道不溢出，盘头 8 个筛选标签与 04 明细头 8 个标签均换行为 2 行且可点，收起按钮不遮挡标签；未改 `vendor/`、不联网与不持久化出生数据约束不变。
+
+### 验收
+
+- `node --check assets/app.js`、`node --check assets/layout-p8.js`、`node --check assets/layout-p13.js`、`node --check sw.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217f`）。
+- 无头 Chrome（CDP）手机专项 61/61 通过：390px 暗色 / 浅色与 360px 暗色下，四柱均为 `class="pillar"`，无 `.pillar-day-master` / `.ps-day`，四柱计算后的边框、背景、阴影、标签与干神样式完全一致；日柱文字为「日柱 / 自身 / 日主」；页面与 03 合参盘、04 筛选标签、6 个标签页均无横向溢出；真实坐标点击盘头「合」后由 11 条线变为 2 条 `.crb-line-he`，再次点击恢复；在 04 明细头点「合」可展开合参盘并只显示合线；`tools.html` 360px 无横向溢出；无控制台错误。另跑桌面 / 390 / 360 回归 52/52 通过。已查看 390 / 360 暗色与 390 浅色截图。未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · 合参盘筛选交互修正：0 项可点 / 04 明细头联动 / 空盘提示
+
+### 改动意图
+
+上一轮筛选有两个实际使用阻碍：① 0 项类别按钮被置灰禁用，若所测命盘恰好没有「合」等关系，点击无任何反馈，看起来像筛选未实现；② 04 作用关系明细头的同款计数标签仍是不可点击的 `span`，用户在那里点击也不会触发筛选。本轮取消 0 项禁用（点击后显示空盘与提示）、把 04 明细头计数标签一并改为可点击筛选（合参盘收起时自动展开并定位），并同步两处标签的激活态、高亮图例文案。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/layout-p13.js` | ① `relCountChips(data, interactive)` 不再给 0 项类别按钮加 `disabled`，保留 `.is-zero` 淡显样式；② `renderRelations()` 的 04 明细头改用 `relCountChips(data, true)`，与盘头共用 `button[data-rel-family]` / `aria-pressed`；③ 新增 `syncFilterChipUi()`，每次重绘合参盘或切换筛选后同步盘头与 04 明细头所有标签的 `.is-active` / `aria-pressed`；④ `renderRelationBoard()` 删除「筛选类别计数为 0 自动复位」逻辑，允许保持 0 项筛选并输出 `.crb-empty` 空盘提示；图例未筛选时补充「点击上方类别标签可只看该类连线」；⑤ 文档点击监听移除 `chip.disabled` 拦截；若从 `.sy-relations` 点击且合参盘处于收起状态，调用 `setRelBoardOpen(true, { scroll: true })` 展开并滚动到盘面。 |
+| `assets/style-p13.css` | 新增 `.sy-rel-count.is-zero.is-active { opacity: 1; }`，移除 `:disabled` hover/cursor 限制，0 项标签仍可悬停、聚焦与点击；`html.dark` 激活态沿用既有覆盖。 |
+| `assets/style-mobile.css` | 在 `@media (max-width:480px)` 第 9 节补充 `.sy-rel-tools .sy-rel-count.is-filter` 手机内边距与字号，使 04 明细头筛选标签也便于点按。 |
+| `index.html` / `tools.html` / `sw.js` | `style-p13.css`、`layout-p13.js`、`style-mobile.css` 的 `?v=` → `20261217d`（`style-mobile.css` 同步 `tools.html`）；`sw.js` `CACHE_VERSION` → `20261217e`，对应 `PRECACHE` 3 条同步。 |
+
+### 口径与边界
+
+- 点击盘头或 04 明细头的 `合 / 会 / 冲 / 刑 / 害 / 破 / 伏` 均筛选合参盘连线与相关节点高亮；点击「全部」或再次点击已选类别恢复全部。04 关系文字明细列表本身保持完整、不随筛选隐藏。
+- 0 项类别激活时合参盘显示空盘与「当前盘未命中「X」关系」提示，不出现无反馈点击；切换流年 / 大运时保留当前筛选类别，计数变化后按新盘重绘。
+- 未改引擎调用、`vendor/`、`window.BaziApp` 导出形状与不联网 / 不持久化出生数据的约束。
+
+### 验收
+
+- `node --check assets/layout-p13.js`、`node --check sw.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217e`）。
+- 无头 Chrome（CDP）真实鼠标点击（`Input.dispatchMouseEvent`）命中盘头「合」标签（`elementFromPoint` 落在按钮内），盘面由 11 条线变为 2 条 `.crb-line-he` 线并高亮激活态；桌面 1200px、手机 390px / 360px 共 52 项检查全部通过：盘头与 04 明细头共 16 个类别 / 全部按钮均可点击；0 项类别点击后激活、连线清零并出现空盘提示，点「全部」恢复；在 04 明细头点击「合」时若合参盘收起会自动展开并只显示合线，两处标签激活态同步；7 列流月盘、浅色 / 暗色、无横向溢出、无控制台错误均保持通过。已查看更新后的截图。未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · 合参盘归位 03 岁运流转 / 直线分道重绘 / 关系类别点击筛选
+
+### 改动意图
+
+上一轮把旺衰喜忌移到岁运流转之前后，仍挂在 `.chart-frame` 内的全局合参盘会展开在旺衰喜忌上方，位置不对；原盘采用二次贝塞尔弧线并逐条命中叠线，线密难辨。另按要求让盘头的合 / 会 / 冲 / 刑 / 害 / 破 / 伏计数标签可点击，只保留对应类别的连线。本轮把合参盘移入 03 岁运流转内部、改为直线分道并合并重复命中，再给盘头计数标签加上筛选交互；不改计算与明细列表口径。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `index.html` | 从 `.chart-frame` 内移除 `#chart-relations`，改挂在 `#sy-timeline` 内（`#sy-body` 之后）作为持久节点；`layout-p13.js` 每次渲染把它移入 `#sy-body` 的 `.sy-rel-slot`（位于 `.sy-head` 之后、`.sy-context` 之前），即 03 模块内部标题下方。 |
+| `assets/layout-p13.js` | ① `render()` 的 `#sy-body` 模板在 `.sy-head` 与 `renderContext()` 之间新增 `<div class="sy-rel-slot" data-rel-slot></div>`，`body.innerHTML` 重建后把持久 `#chart-relations` 重新挂入该槽；`!ready` 分支同步清空筛选状态。② 重写连线：新增 `collectBoardEdges(snapshot, familyFilter)`，把同一对柱、同一层（天干 / 地支）的多条命中合并为一条边，整柱关系（伏吟 / 反吟）优先并入已有天干 / 地支边，避免重复叠线；标签合并去重。③ `drawRelationLines()` 改为纯直线分道：天干边画在柱头上方、地支边画在柱底下方，每侧按跨度由短到长由内向外分道（窄屏间距 16px、桌面 20px），用垂直短线 `.crb-stub` 从节点边缘引到各自横线 `<line>`，不再输出 `Q` / `C` 曲线；动态设置 `.crb-cols` 的 `--crb-head-gap` 与舞台 `paddingBottom` 预留分道区，标签落在各自横线并夹在舞台内。④ 盘头 `relCountChips(data, true)` 把 7 个类别与「全部」输出为 `button[data-rel-family]`（`aria-pressed`、0 项类别 `disabled`），文档点击监听处理筛选；新增 `relFamilyFilter` 状态，再次点击已选标签或点「全部」恢复，切换岁运后若当前类别为 0 自动复位；图例追加「当前只显示「X」关系…」提示。⑤ 明细区 `renderRelations()` 仍用非交互计数 span，文案与列表不变。⑥ 开关按钮副文案改为「展开全盘关系 / 收起全盘关系」。 |
+| `assets/style-p13.css` | ① 新增 `.sy-rel-slot` 与 `.sy-rel-slot > .chart-relations` 内嵌间距（窄屏媒体查询同步 14px）；`.crb-stage` 默认留白收窄，分道空间改由脚本按实际边数设置；`.crb-col-head` 增加 `margin-bottom: var(--crb-head-gap, 0px)`。② 新增 `.sy-rel-count.is-filter` 按钮态（hover / focus-visible / disabled / `.is-active` 金色高亮）、`.crb-filter-on` 筛选提示；补充 `html.dark` 下筛选激活态与 `.crb-stub` 暗色描边。③ 线色、标签底色、图例与空态沿用既有关系族配色；图例文案更新为「上：天干关系 · 下：地支关系；同一侧由内向外按跨度分道…虚线为单独的整柱关系」。 |
+| `assets/style-mobile.css` | 在既有 `@media (max-width:480px)` 第 9 节内：`.sy-rel-slot` 手机内边距 `0 10px 10px`；盘头 `.crb-head` 相对定位、右侧留 38px，`.crb-close` 绝对定位到右上角，`.crb-head-right` 占满整行，计数标签保持可点击尺寸（`padding: 4px 8px; font-size: 10.5px`）。仍保持 `style-mobile.css` 最后加载。 |
+| `index.html` / `tools.html` / `sw.js` | `style-p13.css`、`layout-p13.js`、`style-mobile.css` 的 `?v=` → `20261217c`（`style-mobile.css` 同步 `tools.html`）；`sw.js` `CACHE_VERSION` → `20261217d`，对应 `PRECACHE` 3 条同步。 |
+
+### 口径与边界
+
+- 筛选只影响合参盘内的连线、相关节点高亮与图例提示；不筛选 04 作用关系明细列表，不重算引擎关系、不判断合化成立或吉凶。流月仍遵循「用户点选节月才加入」的既有口径。
+- 盘头计数与关系族仍完全取自 `snapshot.relations`；0 项类别按钮置灰禁用，避免点出空盘；切换流年 / 大运后若当前筛选类别计数为 0 自动回到「全部」。
+- 暗色覆盖仍仅在 `html.dark` 作用域；`vendor/`、`window.BaziApp` 导出形状、`app.js` 与 `docs/` 其他口径未改，不引入网络请求或出生数据持久化。
+
+### 验收
+
+- `node --check assets/layout-p13.js`、`node --check sw.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217d`）。
+- 无头 Chrome（CDP）桌面 1200px、手机 390px / 360px 共 47 项检查全部通过：合参盘位于 `#sy-timeline` 内部的 `.sy-rel-slot`（`.sy-head` 之后、`.sy-context` 之前）；桌面 6 列绘出 11 条关系线与 11 个标签；SVG 中无 `Q` / `C` 曲线命令，全部为水平 `<line>`，分道 y 值唯一、天干线在柱头上方 / 地支线在柱底下方、标签均在舞台内且互不重叠；360 / 390px 文档与 `body` 零横向溢出；点击「合」后仅剩 2 条 `.crb-line-he` 连线，点击「冲」后仅剩 3 条 `.crb-line-chong` 连线，再点该标签或点「全部」恢复 11 条；0 项类别按钮为 disabled；切换流年后筛选状态保持一致；收起 / 重开合参盘正常；浅色与暗色切换后盘面与筛选 UI 均保持；390px 点选流月后 7 列盘无横向溢出且直线 / 标签检查通过；无运行时或控制台错误。已人工查看浅色 / 暗色全量与筛选态、390px / 360px 全量盘面截图。未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · 命盘总览流程调整：旺衰喜忌移到岁运流转之前
+
+### 改动意图
+
+原顺序为「02 命盘总览（四柱命盘）→ 03 岁运流转 → 五行结构·旺衰喜忌 → 命盘详参」，先看大运流年再回看旺衰喜忌，流程不顺。按要求把旺衰喜忌模块与岁运流转模块互换位置，形成「先排盘 → 再看旺衰喜忌 → 再看大运流年」的阅读顺序；只调整 DOM 顺序，不改任何计算、文案、编号与交互逻辑。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `index.html` | `.results-primary` 内把 `<div id="overview-panel" class="overview-panel">` 从 `#sy-timeline` 之后移到 `.chart-frame` 之后、`#sy-timeline` 之前；`#pillars-inline`（`display:none !important`，仅保留给 `layout-p8.js` 观察器兜底）仍在 `#sy-timeline` 之后。其他 ID、类名、结构与脚本顺序不变。 |
+| `sw.js` | `CACHE_VERSION` → `20261217c`（`/index.html` 在 `PRECACHE` 列表中，页面骨架变更需要换缓存版本）；未改 CSS/JS，故无需调整任何 `?v=` 与 `PRECACHE` URL。 |
+
+### 口径与边界
+
+- 仅移动容器在 DOM 中的位置；`layout-p13.js` 通过 `#sy-timeline` / `#overview-panel` ID 读取与渲染，`layout-p8.js`、`layout-p14.js`、`app.js` 的引用不受顺序影响。
+- 编号维持原状：`02 / 命盘总览` →（旺衰喜忌面板）→ `03 / 岁运流转` → `04 / 作用关系`；作用关系盘 `#chart-relations` 仍挂在 `.chart-frame` 内，开关与滚动定位不变。
+- 未改 `vendor/`、引擎调用、`window.BaziApp` 导出形状与数据口径。
+
+### 验收
+
+- `node --check sw.js`、`node scripts/check-pwa-versions.js` 通过（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217c`）。
+- 无头 Chrome（CDP）桌面 1200px、手机 390px / 360px 共 10 项检查通过：三种宽度下 `.results-primary` 可见顺序均为 `.chart-frame` → `#overview-panel` → `#sy-timeline` → `.tabs`，几何位置满足命盘底部 ≤ 喜忌顶部、喜忌底部 ≤ 岁运顶部且岁运在标签之前；`body` / 文档无横向溢出；点「作用关系」仍在 `.chart-frame` 内展开 6 列合参盘；无运行时/控制台错误。已在桌面浏览器目视确认暗色下旺衰喜忌面板紧接命盘框、标题顺序正确。未做真机 PWA 安装测试。
+
+## 2026-12-17 · 暗色命盘总览补齐 / 板块编号与标题调整 / 作用关系改版与全局合参盘
+
+### 改动意图
+
+按第二轮界面反馈调整三处：① 暗色皮肤下命盘总览（命盘框、四柱卡、总览面板、标签栏等）仍露浅色底，且总览缺少序号、「本命四柱」标题不够雅致；②「03 作用关系」标题下不宜直写刑冲合害破，改换更含蓄的标题；③ 作用关系原卡片内小连线图分散、割裂，看关系还要回原盘对照，改为紧凑配对行并在岁运流转/作用关系处提供「作用关系」开关，在命盘框内同屏展示原局四柱 + 所选大运 + 流年（及可选流月）的整盘关系连线。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `index.html` | ① 总览标题改为 `02 / 命盘总览` + `<h2>四柱命局</h2>`；② 命盘框左上角改为 `原局命盘`；③ 在 `.chart-frame` 内 `#pillars` 之后新增 `<div id="chart-relations" class="chart-relations" hidden></div>` 作为整盘关系统一挂载点。 |
+| `assets/layout-p13.js` | ① 岁运细盘标题编号改 `03 / 岁运流转`，头部右侧新增 `.sy-head-tools` 包裹提示与 `.sy-rel-toggle`（`data-rel-toggle`、`aria-controls="chart-relations"`）；② 作用关系标题改 `04 / 作用关系`，副题改 `干支交感 · 气机呼应`，保留计数 chip / 提示口径，头部加 `.sy-rel-board-btn` 同步开关；③ 关系明细由旧的节点小图（`nodeGraph` / `pairCard` / `.sy-graph-*` / `.sy-rel-pair` / `.sy-rel-strip`）改为紧凑配对行 `relParty` / `innerRelRow` / `relationRow`（`.sy-rel-item` > `.sy-rel-duo` + `.sy-rel-hits` + 可选 `.sy-rel-innerline`），保持 `.sy-rel-group` / `.sy-rel-items` / `.sy-rel-combos` 结构以兼容 `mobile-fold.js`；④ 新增全局合参盘：`BOARD_KEYS` / `boardParticipants` / `boardColumnHtml` / `renderRelationBoard` / `drawRelationLines` / `scheduleRelLines` / `syncRelToggleUi` / `scrollRelBoardIntoView` / `setRelBoardOpen`，按 `snapshot` 绘制四柱列 + 大运列 + 流年列（`snapshot.monthItem` 存在时才加流月列），SVG 贝塞尔曲线连接天干/地支节点、按关系族着色（整柱为虚线）、标签做避让并夹在舞台内；⑤ `render()` 末尾刷新合参盘与按钮态，早退分支隐藏并清空挂载点；⑥ 监听 `[data-rel-toggle]` 点击与 `resize` 防抖重绘，打开时滚动到盘面。 |
+| `assets/style-p13.css` | ① 新增 `.sy-head-tools` / `.sy-rel-toggle`（含 `.is-active` 金色态）/ `.sy-rel-tools` / `.sy-rel-board-btn`；② 新增配对行样式 `.sy-rel-item` / `.sy-rel-duo` / `.sy-rel-party` / `.sy-rel-side` / `.sy-rel-gz` / `.sy-rel-link` / `.sy-rel-hits` / `.sy-rel-innerline` / `.sy-rel-innerlabel`，删除旧 `.sy-graph*` / `.sy-rel-pair` / `.sy-rel-strip` 规则；③ 新增 `.chart-relations` / `.crb-*` 合参盘样式（列网格 `--crb-cols`、圆形节点、节点上十神、曲线与各关系族配色、标签底色、图例/空态/注记），并同步补充 `html.dark` 下的合参盘、开关、配对行暗色覆盖；④ 窄屏媒体查询改为配对行单列与合参盘收紧（移除旧 `.sy-graph*` 覆盖）。 |
+| `assets/style-dark.css` | 新增命盘总览暗色覆盖：`html.dark .el-木/火/土/金/水` 设暗色 `--el`；覆盖 `.chart-frame`（含角花/印/底栏）、`.pillar*`（卡片、日主、干神、字符、藏干行、纳音、神煞、阴阳、十二长生、墓库徽标）、`.pillar-day-master`、`.overview-panel`、`.day-master`、`.fy-final-geju*`、`.tabs` / `.tab` / `.tab-guide`、`.subhead` / `.empty` / `.relation-icon` / `.shensha-summary` / `.customer-note` / `.twelve-stage-card`，并补齐暗色下仍露浅色的 `.relation-locator`、`.relation-position-note` / `.relation-position-chip`、`.luck-trend-label` / `.luck-trend-mini`。 |
+| `assets/style-mobile.css` | 在 `@media (max-width:480px)` 内新增第 9 节：合参盘窄屏收紧（6–7 列一行、节点 34px、字 18px、列距 3px、舞台上下留白收窄，不横向滚动）及 `.sy-rel-toggle` / 配对行紧凑规则。仍保持 `style-mobile.css` 最后加载。 |
+| `index.html` / `tools.html` / `sw.js` | `style-p13.css`、`style-dark.css`、`style-mobile.css`、`layout-p13.js` 的 `?v=` → `20261217b`（`style-mobile.css` 同步 `tools.html`）；`sw.js` `CACHE_VERSION` → `20261217b`，对应 `PRECACHE` 4 条同步。 |
+
+### 口径与边界
+
+- 合参盘只把引擎已给出的 `snapshot.relations`（天干/地支/整柱关系及合局参考）画在同一张盘上，不判断合化是否成立、不比较力量、不转成吉凶结论；流月遵循既有口径，仅当 `snapshot.monthItem` 存在（用户点选流月）时加入，不默认显示。
+- 未改动 `vendor/`、引擎调用、`window.BaziApp` 导出形状；不引入网络请求或出生数据持久化。
+- 暗色改动仅在 `html.dark` 作用域内，浅色主题与 `tools.html` / `guide/` 不受影响；仍为纯静态，无构建步骤。
+
+### 验收
+
+- `node --check assets/layout-p13.js`、`node --check sw.js` 通过。
+- `node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217b`）。
+- 无头 Chrome（CDP）桌面 1200px + 手机 390px / 360px 共 24 项检查全部通过：新版本资源加载；标题/编号全部更新且无「本命四柱」残留；暗色下命盘框 / 四柱 / 总览 / 标签 / 除总览外 6 个标签页无浅色底块；开关可打开/关闭合参盘并滚入视野，按钮文案与 `aria-pressed` 同步，盘面位于 `.chart-frame` 内；切换流年、纳入流月后盘面重绘（6 列 / 7 列）；浅色主题切换后命盘恢复浅底且盘面保持；390px / 360px 初始与 7 列盘均无 `body` / 文档横向溢出且节点不越出盘框；新配对行下 `mobile-fold.js` 折叠/展开仍生效（仅 2 项可见 + 展开按钮）；无运行时/控制台错误。已人工查看暗色桌面盘面、暗色关系明细、390px 七列盘、360px 总览与浅色盘面截图；未做真机 PWA 安装测试与独立历书核对。
+
+## 2026-12-17 · 审计缺陷修复：手机关系折叠 / 未知分钟 / AI 指令口径 / 五行口径 / 万年历
+
+### 改动意图
+
+修复 2026-12-16 审计确认的功能缺陷与口径不一致：①手机端「作用关系」分组折叠选择器写错导致直接返回；②分钟选「未知」被表单当成 0 分；③AI 指令写死北京时间、把所选岁运标成当前；④五行总览结论百分比与 p14 个数条/固定顺序互相矛盾；⑤万年历缺少选中态、年份可传小数、年干支口径未说明且首次进入空白。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/mobile-fold.js` | `relList()` 统一读取 `.sy-rel-items, .sy-rel-combos`（原 `.sy-rel-pairs` 不存在）；`setupRelation` / `paintRelation` / `restoreRelations` 全部改用 `.sy-rel-items`。 |
+| `assets/layout-p17.js` | 分钟列仅当时辰未知时提供「未知」；时辰已知时只给 0–59；`setVal('h')` 在切换未知/已知时同步清空或默认 `mi=0`；`renderCol('mi')` 兜底，避免“12:未知”被静默当成 12:00。 |
+| `assets/app.js` | ① `renderOverview` 改用 `stemsBranchesOnly`（主气个数）作为展示口径，与 p14 个数条一致；② `idleElements` 在无喜忌资料时不再把五行全归闲神，行动建议改用 `tabooElementsAll`，与四分层卡一致；③ `compute` 中分钟空值按小时是否未知区分：小时未知允许留空（按 0 占位并由 `unknownTime` 决定三柱），小时已知则拦截；④ 力量对比标签细化为「帮扶 N 个（X%）」。 |
+| `assets/layout-p14.js` | 五行条按点数降序重排（同点数按木火土金水稳定排序），与标题「按五行点数由高到低」一致；阵营标签保留个数并补百分比，与 App 结论文字/比例条同口径。 |
+| `assets/ai-prompt.js` | ① 出生行按 `birth.tzOffsetHours` 输出「北京时间 UTC+8」或 `UTC±H`，不再写死北京时间；时辰未知时注明；② 岁运行改为「所选大运 / 所选流年」，并按 `isCurrent` / `currentAnnualYear` 标注「当前」或「所选非当前」；③ 关系概要补「伏」；④ 神煞按名称归并柱位（去除 `where` 内查法注记）；⑤ 比值判空兼容 `null/undefined`。 |
+| `assets/tools.js` | ① 万年历详情拆分「农历年份（春节换年）」与「干支年（立春换年）」，年干支用 `getYearInGanZhiByLiChun()` 并注明口径；② 日期格增加 `.cal-selected` 与 `aria-pressed` 选中态，点击同步单选；③ 年份校验要求整数；④ `calendar` 增加 `autoRun`，切入即渲染当前月。 |
+| `assets/style.css` | 新增 `.cal-cell.cal-selected` 及数字高亮样式。 |
+| `assets/style-p13.css` | 删除已无 DOM 使用的 `.sy-rel-pairs` 规则与窄屏覆盖。 |
+| `index.html` / `tools.html` / `sw.js` | `app.js`、`layout-p14.js`、`layout-p17.js`、`mobile-fold.js`、`ai-prompt.js`、`tools.js`、`style.css`、`style-p13.css` 的 `?v=` → `20261217a`；`CACHE_VERSION` → `20261217a`，PRECACHE 同步。 |
+
+### 口径与边界
+
+- 五行展示统一为主气天干地支个数；引擎的旺衰 / 喜忌仍以 `lastFavorable` 为准，前端不重算引擎规则。
+- 未知时辰仍为三柱；已知时辰必须带具体分钟。AI 指令提示词仍只本地拼词，不联网、不存盘。
+- 万年历为历法对照：农历生肖按春节、干支年按立春；不排日宜忌、不断吉凶。
+
+### 验收
+
+- `node scripts/check-pwa-versions.js` 通过（6 页面、43 条 PRECACHE，`CACHE_VERSION = 20261217a`）。
+- `node --check` 通过：`assets/app.js`、`tools.js`、`ai-prompt.js`、`mobile-fold.js`、`layout-p14.js`、`layout-p17.js`、`sw.js`。
+- 无头 Chrome（CDP）41 项页面检查全部通过：390px / 360px 无横向溢出；手机关系分组正常折叠、展开、宽屏还原；p17 已知时辰分钟无「未知」、未知时辰可排三柱；AI 提示词显示北京时间 `UTC+8` / 东京 `UTC+9`、区分所选与当前岁运、关系含「伏」、神煞带柱位；总览五行标签与结论、p14 条形、排序一致；万年历切入自动渲染、日期单选高亮、小数年份被拒、2026-02-10 显示农历乙巳年 + 干支丙午年。未做真机安装与独立历书核对。
+
 ## 2026-12-16 · README 重构为产品型介绍
 
 ### 改动意图

@@ -11,7 +11,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = '20261216i';
+var CACHE_VERSION = '20261217h';
 var CACHE_PREFIX = 'qianyuan-';
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 var OFFLINE_URL = '/offline.html';
@@ -28,34 +28,34 @@ var PRECACHE = [
   '/manifest.webmanifest',
 
   // 样式
-  '/assets/style-early.css?v=20261216a',
-  '/assets/style.css?v=20261216c',
-  '/assets/style-p8.css?v=20261105c',
-  '/assets/style-p13.css?v=20261216d',
+  '/assets/style-early.css?v=20261217e',
+  '/assets/style.css?v=20261217e',
+  '/assets/style-p8.css?v=20261217e',
+  '/assets/style-p13.css?v=20261217d',
   '/assets/style-p14.css?v=20261109c',
   '/assets/style-p15.css?v=20261115b',
   '/assets/style-p16.css?v=20261211a',
   '/assets/style-p17.css?v=20261206a',
   '/assets/style-p18.css?v=20261206c',
-  '/assets/style-dark.css?v=20261216i',
+  '/assets/style-dark.css?v=20261217e',
   '/assets/style-pwa.css?v=20261211b',
-  '/assets/style-mobile.css?v=20261216a',
+  '/assets/style-mobile.css?v=20261217d',
   '/assets/style-ai-prompt.css?v=20261216c',
-  '/assets/mobile-fold.js?v=20261211d',
+  '/assets/mobile-fold.js?v=20261217a',
   '/assets/mobile-cards.js?v=20261211a',
   '/guide/assets/guide.css?v=20261216a',
 
   // 脚本
-  '/assets/app.js?v=20261216c',
-  '/assets/layout-p8.js?v=20261105c',
-  '/assets/layout-p13.js?v=20261216c',
-  '/assets/layout-p14.js?v=20261205a',
-  '/assets/layout-p17.js?v=20261206f',
+  '/assets/app.js?v=20261217e',
+  '/assets/layout-p8.js?v=20261217e',
+  '/assets/layout-p13.js?v=20261217d',
+  '/assets/layout-p14.js?v=20261217a',
+  '/assets/layout-p17.js?v=20261217a',
   '/assets/layout-p18.js?v=20261206c',
   '/assets/layout-theme.js?v=20261108c',
   '/assets/city-data.js?v=20261206a',
-  '/assets/tools.js?v=20261216a',
-  '/assets/ai-prompt.js?v=20261216b',
+  '/assets/tools.js?v=20261217a',
+  '/assets/ai-prompt.js?v=20261217g',
   '/assets/pwa.js?v=20261211b',
   '/guide/assets/guide.js?v=20261103h',
 

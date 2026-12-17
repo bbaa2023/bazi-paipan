@@ -258,4 +258,38 @@
   .cal-cell { min-height: 50px; padding: 5px 2px; gap: 1px; }
   .cal-num { font-size: 12px; }
   .cal-sub { font-size: 10px; }
+
+  /* ---------- 9. 全局合参盘：窄屏收窄节点，6–7 列一行放下不横滑 ---------- */
+  .sy-rel-slot { padding: 0 10px 10px; }
+  .chart-relations { margin-top: 0; padding: 10px 8px 9px; }
+  .chart-relations .crb-head { position: relative; margin-bottom: 2px; padding-right: 38px; }
+  .crb-title h3 { font-size: 15px; }
+  .crb-head-right { width: 100%; gap: 5px; justify-content: flex-start; }
+  .chart-relations .crb-close { position: absolute; top: 2px; right: 0; }
+  .crb-head-right .sy-rel-summary { gap: 4px; }
+  .crb-head-right .sy-rel-count { padding: 1px 6px; font-size: 10px; }
+  .crb-head-right .sy-rel-count.is-filter { padding: 4px 8px; font-size: 10.5px; }
+  .crb-head-right .sy-rel-count.is-filter b { font-size: 10.5px; }
+  .sy-rel-tools .sy-rel-count.is-filter { padding: 3px 7px; font-size: 10.5px; }
+  .sy-rel-tools .sy-rel-count.is-filter b { font-size: 10.5px; }
+  .crb-stage { margin: 4px 0 0; padding: 24px 0 24px; }
+  .crb-cols { gap: 3px; }
+  .crb-col { gap: 8px; padding: 3px 1px 4px; }
+  .crb-col-head { min-height: 26px; }
+  .crb-layer { font-size: 9px; letter-spacing: .02em; }
+  .crb-col-head b { font-size: 10px; }
+  .crb-node { width: 34px; height: 34px; }
+  .crb-col-head + .crb-node { margin-top: 9px; }
+  .crb-char { font-size: 18px; }
+  .crb-god { top: -13px; font-size: 8px; }
+  .crb-legend, .crb-note, .crb-empty { font-size: 10.5px; }
+  .crb-combos { gap: 4px; }
+  .crb-combos .sy-rel-hit { font-size: 10px; }
+
+  .sy-head-tools { align-items: flex-start; width: 100%; }
+  .sy-rel-toggle { min-height: 38px; padding: 6px 13px; }
+  .sy-rel-tools { align-items: flex-start; }
+  .sy-rel-board-btn { min-height: 32px; padding: 4px 10px; }
+  .sy-rel-item { padding: 8px 9px; gap: 5px; }
+  .sy-rel-gz { font-size: 16px; }
 }

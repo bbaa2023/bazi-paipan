@@ -58,7 +58,9 @@
     var cause = overview.querySelector('.fy-final-cause');
     if (cause) {
       var max = KEYS.reduce(function (m, k) { return Math.max(m, values[k]); }, 0);
-      var rows = KEYS.map(function (el) {
+      // 与上方标题「按五行点数由高到低」保持一致；同点数的按木火土金水顺序稳定排列。
+      var ordered = KEYS.slice().sort(function (a, b) { return values[b] - values[a]; });
+      var rows = ordered.map(function (el) {
         var n = values[el];
         var width = n > 0 ? Math.max(max > 0 ? Math.round(n / max * 100) : 0, 6) : 0;
         var god = roles ? godOf(roles, el) : '—';
@@ -71,24 +73,26 @@
       cause.innerHTML = rows;
     }
 
-    // 2) 阵营力量对比：帮扶 / 克泄耗 改用个数，不再显示百分比
+    // 2) 阵营力量对比：与上方主气个数口径一致，标签同时给出个数与占比。
     var helpElements = roles ? [roles['印'], roles['比劫']] : [];
     var drainElements = roles ? [roles['食伤'], roles['财'], roles['官杀']] : [];
     var helpScore = helpElements.reduce(function (s, e) { return s + (values[e] || 0); }, 0);
     var drainScore = drainElements.reduce(function (s, e) { return s + (values[e] || 0); }, 0);
+    var total = helpScore + drainScore;
+    var helpPct = total > 0 ? (helpScore / total * 100) : 0;
+    var drainPct = total > 0 ? (drainScore / total * 100) : 0;
 
     var labels = overview.querySelector('.fy-final-balance-labels');
     if (labels) {
       var h = labels.querySelector('.help'), d = labels.querySelector('.drain');
-      if (h) h.textContent = '帮扶 ' + helpScore + ' 个';
-      if (d) d.textContent = '克泄耗 ' + drainScore + ' 个';
+      if (h) h.textContent = '帮扶 ' + helpScore + ' 个（' + helpPct.toFixed(1) + '%）';
+      if (d) d.textContent = '克泄耗 ' + drainScore + ' 个（' + drainPct.toFixed(1) + '%）';
     }
     var bar = overview.querySelector('.fy-final-bar');
     if (bar) {
-      var total = helpScore + drainScore;
       var hi = bar.querySelector('.help'), di = bar.querySelector('.drain');
-      if (hi) hi.style.width = (total > 0 ? (helpScore / total * 100) : 0).toFixed(2) + '%';
-      if (di) di.style.width = (total > 0 ? (drainScore / total * 100) : 0).toFixed(2) + '%';
+      if (hi) hi.style.width = helpPct.toFixed(2) + '%';
+      if (di) di.style.width = drainPct.toFixed(2) + '%';
     }
   }
 

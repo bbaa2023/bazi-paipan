@@ -535,7 +535,6 @@
       const branch = String(gz).charAt(1);
       if (!stem || !branch) return '<article class="pillar"><div class="pillar-label">'+label+'</div><div class="empty">暂无该柱资料</div></article>';
       const stemInfo = stemAttr(stem), branchInfo = branchAttr(branch);
-      const dayClass = key === 'day' ? ' pillar-day-master' : '';
       const palace = ({year:'祖上宫',month:'父母事业宫',day:'自身',time:'子女宫'})[key] || '—';
       let stemGod = p.shiShenGan || (key === 'day' ? '日主' : '');
       if (!stemGod && key !== 'day' && typeof engine.tenGodOf === 'function') {
@@ -555,7 +554,7 @@
       const nayinText = p.naYin || '—';
       const nayinElement = ['木','火','土','金','水'].includes(nayinText.slice(-1)) ? nayinText.slice(-1) : '';
       const nayinClass = nayinElement ? ' ' + elementColorClass(nayinElement) : '';
-      return '<article id="pillar-'+key+'" class="pillar'+dayClass+'" style="animation-delay:'+i*65+'ms">'+
+      return '<article id="pillar-'+key+'" class="pillar" style="animation-delay:'+i*65+'ms">'+
         '<div class="pillar-label">'+label+tombBadge+'</div><div class="pillar-palace">'+palace+'</div>'+
         '<div class="pillar-stem-god">'+safe(stemGod || '—')+'</div>'+
         '<div class="pillar-character '+elementColorClass(stemInfo.element)+'"><strong>'+safe(stem)+'</strong><div class="pillar-attrs">'+attrTag(stemInfo,'干')+'</div></div>'+
@@ -573,7 +572,9 @@
   }
   function renderOverview() {
     const data = lastChart?.fiveElements || {};
-    const selected = data.withHiddenHalfWeight || data.withHiddenStems || data.stemsBranchesOnly || {};
+    // 页面展示统一使用主气天干地支个数（整数）口径，避免旺衰结论里的百分比与
+    // 下方个数条/阵营统计出现两套数字；引擎的旺衰/喜忌仍以 lastFavorable 为准。
+    const selected = data.stemsBranchesOnly || data.withHiddenHalfWeight || data.withHiddenStems || {};
     const entries = objectEntries(selected);
     if (!entries.length) return '<section class="fy-final fy-final-empty">当前命盘暂时没有可显示的五行统计资料。</section>';
 
@@ -638,7 +639,10 @@
     // W-4 喜忌分层：用神=首选（扶抑第一优先）；喜神=辅佐次席；忌神=仇忌方；闲神=用方与忌方之外的五行。仇神不单列。
     const firstUse = useElements[0] || '';
     const xiElements = useElements.slice(1);
-    const idleElements = keys.filter(e => !useElements.includes(e) && !tabooElementsAll.includes(e));
+    const hasFavorableData = useElements.length > 0 || tabooElementsAll.length > 0;
+    const idleElements = hasFavorableData
+      ? keys.filter(e => !useElements.includes(e) && !tabooElementsAll.includes(e))
+      : [];
     const strengthMap = {strong:'偏强',weak:'偏弱',balanced:'中和'};
     const strength = strengthMap[lastFavorable?.score?.verdict] || '待判断';
     const sortedElements = keys.slice().sort((a,b) => values[b] - values[a]);
@@ -677,26 +681,13 @@
       : '';
 
     const drainRanked = drainNames.slice().sort((a,b) => values[b] - values[a]);
-    const helpRanked = helpNames.slice().sort((a,b) => values[b] - values[a]);
-    const pickTaboo = (pool) => {
-      if (!pool.length) return [];
-      const usable = pool.filter(e => !useElements.includes(e));
-      if (!usable.length) return [];
-      const top = values[usable[0]];
-      return usable.filter(e => values[e] === top);
-    };
-    // 忌神与用神互斥，并按旺衰方向取对立阵营占比最高者：身旺忌帮扶（印比）、身弱忌克泄耗（食财官）；中和/待判断仍以克泄耗侧慎叠加参考。
-    const tabooElements = strength === '偏强' ? pickTaboo(helpRanked) : pickTaboo(drainRanked);
-    const useText = useElements.length ? useElements.join(' · ') : (strength === '偏弱' ? helpNames.join(' · ') : '以当前用神参考结果为准');
-    const tabooText = tabooElements.length ? tabooElements.join(' · ') : '暂无明显忌神';
-    const useRoleText = useElements.length ? useElements.map(e => relationOf(e).god).join(' · ') : (strength === '偏弱' ? '印 · 比劫（阵营参考）' : '以当前分析结果为准');
-    const tabooRoleText = tabooElements.length ? tabooElements.map(e => relationOf(e).god).join(' · ') : '当前未见突出项';
     // W-4 四分层卡：用神（首选）/ 喜神（辅佐）/ 忌神（仇忌全方）/ 闲神（用忌之外）。
     const xiText = xiElements.length ? xiElements.join(' · ') : '—';
     const idleText = idleElements.length ? idleElements.join(' · ') : '—';
     const tabooAllText = tabooElementsAll.length ? tabooElementsAll.join(' · ') : '暂无明显忌神';
     const xiRoleText = xiElements.length ? xiElements.map(e => relationOf(e).god).join(' · ') : '辅佐用神';
     const idleRoleText = idleElements.length ? idleElements.map(e => relationOf(e).god).join(' · ') : '不涉用忌';
+    const tabooRoleText = tabooElementsAll.length ? tabooElementsAll.map(e => relationOf(e).god).join(' · ') : '当前未见突出项';
     const firstRoleText = firstUse ? relationOf(firstUse).god : '待确认';
 
     let basis = '目前尚无明确旺衰结论，以下阵营比例仅作五行关系参考。';
@@ -710,7 +701,7 @@
       : '关键：当前未统计到明显克泄耗五行；五行数量只表示分布，不直接等同日主旺衰。';
     if (strength === '偏弱' && leadDrain) keyInsight += ' 综合判断为身弱，宜优先扶身。';
     const advice = strength === '偏弱'
-      ? '①补'+(useElements.length ? useElements.join('、') : '印比')+'（印生身、比劫助身）固本；②结合实际生活节奏沉淀积累；③慎叠加'+(tabooText === '暂无明显克泄耗五行' ? '克泄耗力量' : tabooText+'（'+tabooRoleText+'）')+'。'
+      ? '①补'+(useElements.length ? useElements.join('、') : '印比')+'（印生身、比劫助身）固本；②结合实际生活节奏沉淀积累；③慎叠加'+(tabooElementsAll.length ? tabooElementsAll.join('、')+'（'+tabooElementsAll.map(e=>relationOf(e).god).join('·')+'）' : '克泄耗力量')+'。'
       : strength === '偏强'
         ? '①优先参考用神方向疏泄制衡；②减少继续叠加印比帮扶；③结合完整命局与调候灵活取舍。'
         : strength === '中和'
@@ -762,7 +753,7 @@
       gejuHtml +
       '<div class="fy-final-anchor"><div class="fy-final-day"><small>日主</small><strong>'+safe(dayGan)+'</strong><em>'+safe(dayElement)+'</em></div><div class="fy-final-month"><small>月令</small><strong>'+safe(monthBranch||'—')+'</strong><em>'+safe(monthElement)+'</em></div><div class="fy-final-badges">'+badge(deLing?'得令':'失令',deLing)+badge(deDi?'得地':'失地',deDi)+badge(helpScore>drainScore?'得势':'失势',helpScore>drainScore)+'</div></div>'+
       '<div class="fy-final-verdict"><div class="fy-final-verdict-main"><span>日主旺衰</span><strong>'+safe(strength)+'</strong></div><p>'+safe(basis)+'</p><p class="fy-final-root">根气：<b>'+safe(rootLabel)+'</b> · '+safe(rootDetail)+'</p></div>'+
-      '<section class="fy-final-section"><div class="fy-final-section-title">力量对比 <small>五行阵营统计值</small></div><div class="fy-final-balance-labels"><strong class="help">帮扶 '+helpPct.toFixed(1)+'%</strong><strong class="drain">克泄耗 '+drainPct.toFixed(1)+'%</strong></div><div class="fy-final-bar"><i class="help" style="width:'+helpPct.toFixed(2)+'%"></i><i class="drain" style="width:'+drainPct.toFixed(2)+'%"></i></div><div class="fy-final-composition"><span class="help">帮扶：'+safe(helpNames.join(' · ')||'无')+'（'+safe([roles['印'],roles['比劫']].filter((e,i,arr)=>arr.indexOf(e)===i).map(e=>relationOf(e).god).join(' · '))+'）</span><span class="drain">克泄耗：'+safe(drainNames.join(' · ')||'无')+'（'+safe(drainNames.map(e=>relationOf(e).god).join(' · ')||'无')+'）</span></div></section>'+
+      '<section class="fy-final-section"><div class="fy-final-section-title">力量对比 <small>按五行主气个数</small></div><div class="fy-final-balance-labels"><strong class="help">帮扶 '+helpScore+' 个（'+helpPct.toFixed(1)+'%）</strong><strong class="drain">克泄耗 '+drainScore+' 个（'+drainPct.toFixed(1)+'%）</strong></div><div class="fy-final-bar"><i class="help" style="width:'+helpPct.toFixed(2)+'%"></i><i class="drain" style="width:'+drainPct.toFixed(2)+'%"></i></div><div class="fy-final-composition"><span class="help">帮扶：'+safe(helpNames.join(' · ')||'无')+'（'+safe([roles['印'],roles['比劫']].filter((e,i,arr)=>arr.indexOf(e)===i).map(e=>relationOf(e).god).join(' · '))+'）</span><span class="drain">克泄耗：'+safe(drainNames.join(' · ')||'无')+'（'+safe(drainNames.map(e=>relationOf(e).god).join(' · ')||'无')+'）</span></div></section>'+
       '<section class="fy-final-section"><div class="fy-final-section-title">五行 → 十神 → 阵营 <small>按五行点数由高到低</small></div><div class="fy-final-cause">'+causeRows+'</div><p class="fy-final-insight">'+safe(keyInsight)+'</p></section>'+
       breakdownHtml+
       '<div class="fy-final-gods four">'+
@@ -1551,7 +1542,10 @@
     const birthdateRaw=String(fd.get('birthdate')||'').trim();
     const bdMatch=/^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdateRaw);
     const year=bdMatch?Number(bdMatch[1]):NaN,month=bdMatch?Number(bdMatch[2]):NaN,day=bdMatch?Number(bdMatch[3]):NaN;
-    const hourRaw=fd.get('hour'),hour=hourRaw===''?null:Number(hourRaw),minute=Number(fd.get('minute'));
+    const hourRaw=fd.get('hour'),hour=hourRaw===''?null:Number(hourRaw);
+    const minuteRaw=fd.get('minute');
+    // 时辰已知时必须有具体分钟；时辰未知时分钟留空合法，按 0 占位，由 unknownTime 决定不排时柱。
+    const minute=(minuteRaw===''||minuteRaw==null)?(hour===null?0:NaN):Number(minuteRaw);
     const longitudeRaw=fd.get('longitude'),genderRaw=fd.get('gender'),tzOffsetHours=Number(fd.get('tzOffsetHours'));
     const nameRaw=String(fd.get('name')||'').trim();
     const useTrueSolar=String(fd.get('trueSolar')||'1')!=='0';

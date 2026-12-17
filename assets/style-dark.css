@@ -253,9 +253,6 @@ html.dark .fy-final-element.el-火 { color: #ef5350; }
 html.dark .fy-final-element.el-土 { color: #bcaaa4; }
 html.dark .fy-final-element.el-金 { color: #ffd54f; }
 html.dark .fy-final-element.el-水 { color: #42a5f5; }
-/* 整柱条兜底（节点底色走 --card2，已随变量映射） */
-html.dark .sy-rel-pair { background: var(--card2); border-color: var(--line); }
-
 /* 十神 × 宫位矩阵、组合成员、流年卡片硬编码浅底兜底 */
 html.dark .ten-god-matrix { background: var(--card); border-color: var(--line); }
 html.dark .tg-row { background: var(--card2); border-color: var(--line); }
@@ -268,3 +265,215 @@ html.dark .annual-card.timeline-pick.annual-selected { background: var(--card2);
 html.dark .chip { background: var(--card2); border-color: var(--line2); color: var(--text2); }
 html.dark .element-card { background: var(--card); border-color: var(--line); }
 html.dark .element-count { color: var(--text); }
+
+/* ===== 命盘总览暗色：命盘框架 / 四柱卡片 / 总览面板 / 标签栏 ===== */
+html.dark .el-木 { --el: #6cc49a; }
+html.dark .el-火 { --el: #f08a7b; }
+html.dark .el-土 { --el: #dcb46e; }
+html.dark .el-金 { --el: #b9c4cc; }
+html.dark .el-水 { --el: #78b8e6; }
+
+html.dark .chart-frame {
+  border-color: var(--line2) !important;
+  background: radial-gradient(ellipse at 50% 0%, rgba(212, 168, 67, .10), transparent 62%), var(--card) !important;
+  box-shadow: inset 0 0 0 4px rgba(212, 168, 67, .05), 0 8px 24px rgba(0, 0, 0, .25) !important;
+}
+html.dark .chart-frame:before,
+html.dark .chart-frame:after { border-color: rgba(212, 168, 67, .55); }
+html.dark .chart-frame-top { color: var(--gold); border-bottom-color: var(--line); }
+html.dark .chart-frame-bottom { color: var(--text2); border-top-color: var(--line); }
+html.dark .chart-frame-bottom i { background: var(--gold); }
+html.dark .chart-seal {
+  border-color: var(--line2);
+  background: radial-gradient(circle, #2a2416, #172033);
+  color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(212, 168, 67, .10);
+}
+
+html.dark .pillar {
+  border-color: var(--line) !important;
+  background: linear-gradient(180deg, var(--card2), var(--card)) !important;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .22) !important;
+}
+html.dark .pillar:hover { border-color: var(--gold) !important; }
+html.dark .pillar-label { color: var(--gold); }
+html.dark .pillar-god { color: var(--text2); }
+html.dark .pillar-character {
+  border-color: var(--line) !important;
+  background: rgba(10, 22, 40, .55) !important;
+}
+html.dark .pillar-character:after { border-color: color-mix(in srgb, var(--el) 24%, transparent); }
+html.dark .pillar-character small { color: var(--text2); }
+html.dark .pillar-stem-god {
+  border-color: rgba(212, 168, 67, .38);
+  background: rgba(212, 168, 67, .14);
+  color: var(--gold);
+}
+html.dark .tomb-badge {
+  border-color: rgba(212, 168, 67, .40);
+  background: rgba(212, 168, 67, .14);
+  color: var(--gold);
+}
+html.dark .pillar-palace { color: var(--text2); }
+html.dark .pillar-stage { color: #b9a27a; }
+html.dark .pillar-attr {
+  border-color: color-mix(in srgb, var(--el) 45%, var(--line));
+  background: color-mix(in srgb, var(--el) 12%, transparent);
+  color: var(--el);
+}
+html.dark .pillar-attr small { color: var(--text2); }
+html.dark .pillar-hidden { border-top-color: var(--line); color: var(--text2); }
+html.dark .pillar-hidden b { color: var(--text); }
+html.dark .pillar-hidden-title { color: var(--gold) !important; }
+html.dark .pillar-hidden-title,
+html.dark .pillar-nayin > span,
+html.dark .pillar-shensha > span { color: var(--gold); }
+html.dark .hidden-stem-row {
+  border-color: color-mix(in srgb, var(--el) 35%, var(--line));
+  background: color-mix(in srgb, var(--el) 8%, var(--card2));
+  color: var(--text);
+}
+html.dark .hidden-stem-gan,
+html.dark .hidden-stem-attr { color: var(--el); }
+html.dark .hidden-stem-god { color: var(--text); }
+html.dark .hidden-stem-pos { color: var(--gold); }
+html.dark .hidden-stem-row .hidden-stem-attr .hidden-stem-element.el-木 { color: #6cc49a !important; }
+html.dark .hidden-stem-row .hidden-stem-attr .hidden-stem-element.el-火 { color: #f08a7b !important; }
+html.dark .hidden-stem-row .hidden-stem-attr .hidden-stem-element.el-土 { color: #dcb46e !important; }
+html.dark .hidden-stem-row .hidden-stem-attr .hidden-stem-element.el-金 { color: #b9c4cc !important; }
+html.dark .hidden-stem-row .hidden-stem-attr .hidden-stem-element.el-水 { color: #78b8e6 !important; }
+html.dark .polarity-yang { color: #7fb9e6 !important; }
+html.dark .polarity-yin { color: #c69ad8 !important; }
+html.dark .polarity-unknown { color: var(--text2) !important; }
+html.dark .pillar-nayin { border-top-color: var(--line); }
+html.dark .pillar-nayin b { color: var(--text); }
+html.dark .pillar-nayin b.pillar-nayin-value {
+  border-color: color-mix(in srgb, var(--ny) 45%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ny) 18%, var(--card2)), var(--card2));
+  color: color-mix(in srgb, var(--ny) 55%, #f2ede2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+html.dark .pillar-shensha { border-top-color: var(--line); }
+html.dark .pillar-shensha-list em {
+  border-color: var(--line2);
+  background: linear-gradient(135deg, var(--card2), rgba(212, 168, 67, .10));
+  color: #d9c08e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+html.dark .pillar-shensha-list em:hover { border-color: var(--gold); }
+html.dark .pillar-shensha-list small { color: var(--text2); }
+
+html.dark .overview-panel {
+  border-color: var(--line) !important;
+  background: var(--card) !important;
+  color: var(--text);
+}
+html.dark .day-master {
+  border-color: rgba(212, 168, 67, .42);
+  background: rgba(212, 168, 67, .14);
+  color: var(--gold);
+}
+html.dark .fy-final-geju { border-bottom-color: var(--line); background: var(--card2); }
+html.dark .fy-final-geju-head > span { color: var(--text2); }
+html.dark .fy-final-geju-head > span small { color: var(--text2); }
+html.dark .fy-final-geju-item small { color: var(--text2); }
+html.dark .fy-final-geju-item strong { color: var(--text); }
+html.dark .fy-final-geju-item em { color: var(--gold); }
+html.dark .fy-final-geju-note { color: var(--text); }
+html.dark .fy-final-geju-caveat { color: var(--text2); }
+
+/* 标签栏与各标签页内浅底组件 */
+html.dark .tabs { border-bottom-color: var(--line); }
+html.dark .tab {
+  border-color: var(--line);
+  background: var(--card2);
+  color: var(--text2);
+}
+html.dark .tab:hover,
+html.dark .tab.active {
+  border-color: var(--gold);
+  background: rgba(212, 168, 67, .14);
+  color: var(--gold);
+}
+html.dark .tab.active { box-shadow: inset 0 2px var(--gold); }
+html.dark .tab-guide {
+  border-color: var(--line);
+  background: var(--card2);
+  color: var(--text2);
+}
+html.dark .tab-guide-links a { color: var(--gold); }
+html.dark .subhead { color: var(--gold); }
+html.dark .muted { color: var(--text2); }
+html.dark .empty {
+  border-color: var(--line2);
+  background: var(--card2);
+  color: var(--text2);
+}
+html.dark .relation-icon {
+  border-color: var(--line2);
+  background: rgba(212, 168, 67, .12);
+  color: var(--gold);
+}
+html.dark .shensha-summary {
+  border-color: var(--line);
+  background: var(--card2);
+}
+html.dark .shensha-summary span { color: var(--text2); }
+html.dark .shensha-summary strong { color: var(--gold); }
+html.dark .customer-note {
+  border-color: var(--line2);
+  background: var(--card2);
+  color: var(--text);
+}
+html.dark .customer-note p { color: var(--text2); }
+html.dark .note-mark {
+  border-color: var(--line2);
+  background: rgba(212, 168, 67, .10);
+  color: var(--gold);
+}
+html.dark .twelve-stage-card {
+  border-color: var(--line);
+  background: var(--card2);
+}
+html.dark .twelve-stage-card > span,
+html.dark .twelve-stage-card > small { color: var(--text2); }
+html.dark .twelve-stage-gz { color: var(--text); }
+html.dark .twelve-stage-card > strong { color: var(--gold); }
+
+/* 关系定位按钮、原局落点提示、大运趋势标签（暗色） */
+html.dark .relation-locator {
+  border-color: var(--line2);
+  background: var(--card2);
+  color: var(--text);
+}
+html.dark .relation-locator:hover { border-color: var(--gold); background: rgba(212, 168, 67, .14); color: var(--gold); }
+html.dark .relation-position-note { border-color: var(--line); background: var(--card2); }
+html.dark .relation-position-note > strong { color: var(--gold); }
+html.dark .relation-position-chip { background: rgba(212, 168, 67, .16); color: var(--gold); }
+html.dark .relation-position-scope { color: var(--text2); }
+html.dark .luck-trend-label,
+html.dark .luck-trend-mini {
+  border-color: var(--line2);
+  background: var(--card2);
+  color: var(--text2);
+}
+html.dark .luck-trend-label.favorable,
+html.dark .luck-trend-mini.favorable {
+  border-color: rgba(217, 176, 106, .45);
+  background: rgba(217, 176, 106, .12);
+  color: #e2bd7e;
+}
+html.dark .luck-trend-label.cautious,
+html.dark .luck-trend-mini.cautious {
+  border-color: rgba(211, 173, 124, .40);
+  background: rgba(211, 173, 124, .10);
+  color: #d3ad7c;
+}
+html.dark .luck-trend-label.mixed,
+html.dark .luck-trend-mini.mixed,
+html.dark .luck-trend-label.unknown,
+html.dark .luck-trend-mini.unknown {
+  border-color: var(--line2);
+  background: rgba(169, 184, 200, .10);
+  color: #a9b8c8;
+}
