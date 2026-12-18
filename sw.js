@@ -11,7 +11,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = '20261217h';
+var CACHE_VERSION = '20261217i';
 var CACHE_PREFIX = 'qianyuan-';
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 var OFFLINE_URL = '/offline.html';
@@ -46,9 +46,9 @@ var PRECACHE = [
   '/guide/assets/guide.css?v=20261216a',
 
   // 脚本
-  '/assets/app.js?v=20261217e',
+  '/assets/app.js?v=20261217i',
   '/assets/layout-p8.js?v=20261217e',
-  '/assets/layout-p13.js?v=20261217d',
+  '/assets/layout-p13.js?v=20261217i',
   '/assets/layout-p14.js?v=20261217a',
   '/assets/layout-p17.js?v=20261217a',
   '/assets/layout-p18.js?v=20261206c',

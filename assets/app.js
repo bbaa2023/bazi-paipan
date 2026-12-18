@@ -407,8 +407,8 @@
       selectedLuck:selectedLuck||null,
       annualProfile:annualProfile||null,
       monthItem:monthItem||null,
-      // 流月列只在 monthIncluded 为 true 时存在；filter(Boolean) 保证默认口径是「大运 + 流年 + 四柱」。
-      columns:[luckColumn,annualColumn,monthColumn].filter(Boolean).concat(natal),
+      // 岁运列居原局左侧，从左到右：流月 → 流年 → 大运 → 四柱；流月列只在 monthIncluded 为 true 时存在。
+      columns:[monthColumn,annualColumn,luckColumn].filter(Boolean).concat(natal),
       natal,
       tracks:{luck:luckTrack,annual:annualTrack,month:monthTrack},
       // 岁运细盘下方的作用关系块：与表格、轨道读取同一份选择状态。

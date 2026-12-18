@@ -3,6 +3,33 @@
 > 本文件记录由 AI Agent 完成的代码改动，供后续模型与维护者快速定位「改了哪里、为什么改、怎么验收」。
 > 新增改动请追加到最上方，保持结构一致；每条必须写明涉及文件、精确位置与验收方式。
 
+## 2026-12-18 · 岁运列位置左移至原局左侧，移除顶栏本地计算字样
+
+### 改动意图
+
+按方案 A 统一细盘表格与关系连线盘的列序：岁运居原局左侧，从左到右为 流月 → 流年 → 大运 → 本命四柱；大运紧挨原局、流年紧挨大运，流月仅在纳入时出现在流年左侧。同时删除顶栏可见的「浏览器本地计算」字样；其余干支、十神、关系判定与样式不变。
+
+### 涉及文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `assets/app.js` | `getTimeline` 返回的 `columns` 拼接由 `[luckColumn,annualColumn,monthColumn].concat(natal)` 改为 `[monthColumn,annualColumn,luckColumn].filter(Boolean).concat(natal)`。 |
+| `assets/layout-p13.js` | `boardParticipants()` 先收集本命节点，再按 流月 → 流年 → 大运 → 本命 顺序返回 `[monthNode,annualNode,luckNode].filter(Boolean).concat(natalNodes)`。 |
+| `index.html` | 删除顶栏 `<span class="privacy">浏览器本地计算</span>`；`app.js`、`layout-p13.js` 的 `?v=` 升至 `20261217i`。 |
+| `tools.html` | 删除顶栏 `<span class="privacy">浏览器本地计算</span>`。 |
+| `sw.js` | `CACHE_VERSION` → `20261217i`；PRECACHE 中 `app.js`、`layout-p13.js` 版本号同步。 |
+
+### 口径与边界
+
+- 仅调换列/节点顺序与删除顶栏字样；连线按节点 id 定位，关系判定、十神、藏干、纳音、神煞规则均未改。
+- 默认未纳入流月时，顺序为 流年 → 大运 → 四柱。
+- `.privacy` 残留 CSS 规则未删（元素已不渲染，无视觉影响）；`meta description` 中「浏览器本地计算」SEO 文案保留。
+
+### 验收
+
+- `node --check assets/app.js`、`node --check assets/layout-p13.js` 通过；`node scripts/check-pwa-versions.js` 退出码 0（6 页面、43 条，`CACHE_VERSION = 20261217i`）。
+- 待人工浏览器核对：细盘表格与关系盘列序一致；流月纳入时位于流年左侧；顶栏不再显示本地计算字样。
+
 ## 2026-12-17 · 入口按钮与弹窗标题改名：「AI 指令」→「AI 解读」
 
 ### 改动意图

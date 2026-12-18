@@ -223,42 +223,46 @@
   // ---- 全局合参盘：原局四柱 + 原局/所选大运/流年/流月，同屏连线 ----
   var BOARD_KEYS = { '年柱': 'natal-year', '月柱': 'natal-month', '日柱': 'natal-day', '时柱': 'natal-time' };
   function boardParticipants(snapshot) {
-    var list = [];
+    var natalNodes = [];
     (Array.isArray(snapshot.natal) ? snapshot.natal : []).forEach(function (col) {
       var id = BOARD_KEYS[col.label];
       if (!id || !col.stem || !col.branch) return;
-      list.push({
+      natalNodes.push({
         id: id, kind: 'natal', layer: '本命', label: col.label,
         stem: col.stem, branch: col.branch,
         god: col.god && col.god !== '—' ? col.god : ''
       });
     });
+    var luckNode = null;
     var luck = snapshot.selectedLuck;
     if (luck && luck.ganzhi && luck.ganzhi.length >= 2) {
-      list.push({
+      luckNode = {
         id: 'luck-selected', kind: 'luck', layer: '大运', label: '第' + luck.index + '步',
         stem: luck.ganzhi.charAt(0), branch: luck.ganzhi.charAt(1),
         god: stemGod(snapshot.dayMaster, luck.ganzhi.charAt(0)), isCurrent: !!luck.isCurrent
-      });
+      };
     }
+    var annualNode = null;
     var annual = snapshot.annualProfile;
     if (annual && annual.ganzhi && annual.ganzhi.length >= 2) {
-      list.push({
+      annualNode = {
         id: 'annual-selected', kind: 'annual', layer: '流年', label: String(annual.year || ''),
         stem: annual.ganzhi.charAt(0), branch: annual.ganzhi.charAt(1),
         god: stemGod(snapshot.dayMaster, annual.ganzhi.charAt(0)),
         isCurrent: Number(annual.year) === Number(snapshot.currentAnnualYear)
-      });
+      };
     }
+    var monthNode = null;
     var month = snapshot.monthItem;
     if (month && month.ganzhi && month.ganzhi.length >= 2) {
-      list.push({
+      monthNode = {
         id: 'month-selected', kind: 'month', layer: '流月', label: '第' + month.ordinal + '节',
         stem: month.ganzhi.charAt(0), branch: month.ganzhi.charAt(1),
         god: stemGod(snapshot.dayMaster, month.ganzhi.charAt(0))
-      });
+      };
     }
-    return list;
+    // 岁运居原局左侧，从左到右：流月 → 流年 → 大运 → 本命四柱。
+    return [monthNode, annualNode, luckNode].filter(Boolean).concat(natalNodes);
   }
   function boardColumnHtml(p) {
     var classes = ['crb-col', 'crb-col-' + p.kind];
